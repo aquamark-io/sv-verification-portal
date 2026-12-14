@@ -352,7 +352,7 @@ router.post('/reviews/:id/send', async (req, res) => {
     if (dlErr || !file) throw new Error(`Loading final PDF: ${dlErr ? dlErr.message : 'empty'}`);
     const pdf = Buffer.from(await file.arrayBuffer());
     const fileName = `Secure Vendor Final Review - Round ${review.round}.pdf`;
-    const memberPath = `${user.id}/final-review/${Date.now()}_Secure_Funder_Final_Review_Round_${review.round}.pdf`;
+    const memberPath = `${user.id}/final-review/${Date.now()}_Secure_Vendor_Final_Review_Round_${review.round}.pdf`;
     const { error: upErr } = await supabase.storage.from(rounds.UPLOAD_BUCKET)
       .upload(memberPath, pdf, { contentType: 'application/pdf', upsert: false });
     if (upErr) throw new Error(`Publishing report: ${upErr.message}`);

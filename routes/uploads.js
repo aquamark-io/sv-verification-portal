@@ -59,7 +59,7 @@ router.post('/delete/:uploadId', async (req, res) => {
     if (!upload || upload.section_key === 'final_review') return res.redirect('/portal/uploads');
 
     if (upload.file_path) {
-      await supabase.storage.from('sf-verification-uploads').remove([upload.file_path]);
+      await supabase.storage.from('sv-verification-uploads').remove([upload.file_path]);
     }
 
     await supabase.from('sv_uploads').delete().eq('id', upload.id);
@@ -86,7 +86,7 @@ router.get('/download/:uploadId', async (req, res) => {
     if (upload.link_url) return res.redirect(upload.link_url);
 
     const { data: signedData } = await supabase.storage
-      .from('sf-verification-uploads')
+      .from('sv-verification-uploads')
       .createSignedUrl(upload.file_path, 300);
 
     if (!signedData?.signedUrl) return res.status(500).render('error', { message: 'Could not generate download link.' });

@@ -1,5 +1,5 @@
 {
-  "name": "sf-verification-portal",
+  "name": "sv-verification-portal",
   "version": "1.0.0",
   "description": "Secure Vendor Verification Portal",
   "main": "server.js",

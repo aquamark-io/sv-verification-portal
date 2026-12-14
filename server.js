@@ -71,5 +71,5 @@ app.listen(PORT, () => {
   setTimeout(() => require('./lib/badge').backfillBadges()
     .then(r => { if (r.added.length || r.failed.length || r.kitsAdded.length || r.kitsFailed.length) console.log('Badge backfill:', JSON.stringify(r)); })
     .catch(e => console.error('Badge backfill failed:', e.message)), 5000);
-  console.log(`SF Verification Portal running on port ${PORT}`);
+  console.log(`SV Verification Portal running on port ${PORT}`);
 });
