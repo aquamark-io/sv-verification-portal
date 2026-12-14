@@ -1,0 +1,89 @@
+<%- include('head', { pageTitle: name + ' — ' + user.company_name }) %>
+<style>
+  .tabs { display:flex; gap:0; border-bottom:1px solid var(--rule); margin:22px 0 26px; flex-wrap:wrap; }
+  .tabs a { padding:9px 16px 10px; text-decoration:none; color:var(--muted); font-size:13px; border-bottom:2px solid transparent; margin-bottom:-1px; display:inline-flex; align-items:center; gap:7px; }
+  .tabs a.on { color:var(--ink); border-bottom-color:var(--ink); font-weight:600; }
+  .box { width:10px; height:10px; display:inline-block; background:#E5534B; }
+  .box.done { background:#E8B400; }
+  .box.cleared { background:#2E9E5B; }
+  .box.na { background:#D6D6D6; }
+  .panel { background:#fff; border:1px solid var(--rule); padding:20px 24px; margin-bottom:24px; display:grid; gap:18px; }
+  .notes { display:grid; gap:8px; }
+  .note-label { font-weight:600; font-size:13px; margin-top:6px; }
+  .notes textarea { resize:vertical; min-height:58px; }
+  .actions { display:flex; justify-content:flex-end; align-items:center; gap:14px; flex-wrap:wrap; }
+  dl.qa { background:#fff; border:1px solid var(--rule); }
+  dl.qa > div { display:grid; grid-template-columns: 260px 1fr; gap:20px; padding:14px 24px; border-top:1px solid var(--rule-2); }
+  dl.qa > div:first-child { border-top:0; }
+  dl.qa dt { color:var(--muted); font-size:13px; }
+  dl.qa dd { word-break:break-word; }
+  dl.qa .val { white-space:pre-wrap; }
+  .empty { color:var(--muted); font-style:italic; }
+  .files a { display:block; }
+  @media (max-width: 720px) { dl.qa > div { grid-template-columns: 1fr; gap:4px; } }
+</style>
+<div class="wrap">
+  <div class="sub"><a href="/admin/members">Members</a> &rsaquo;</div>
+  <h1 style="margin-top:6px;"><%= user.company_name %></h1>
+  <div class="sub" style="margin-top:4px;"><%= user.member_number %> &middot; <%= user.email %><% if (user.deadline) { %> &middot; target date <%= fmtDate(user.deadline) %><% } %></div>
+
+  <div class="tabs">
+    <% progress.forEach(s => { %>
+      <a href="/admin/members/<%= user.id %>/sections/<%= s.key %>" class="<%= s.key === key ? 'on' : '' %>"><span class="box <%= s.state %>"></span><%= s.name %></a>
+    <% }) %>
+  </div>
+
+  <% if (msg) { %><div class="msg <%= /^Error|failed/.test(msg) ? 'err' : '' %>"><%= msg %></div><% } %>
+
+  <% const state = progress.find(s => s.key === key).state; %>
+  <form method="POST" action="/admin/members/<%= user.id %>/sections/<%= key %>/notes" class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="label"><%= name %></div>
+        <div style="margin-top:4px; font-size:15px;">
+          <% if (state === 'cleared') { %>Cleared <%= fmtDateTime(section.cleared_at) %>
+          <% } else if (state === 'na') { %>Not required: the member told us they're a solo operator.
+          <% } else if (state === 'done') { %>Marked complete by the member. Not cleared yet.
+          <% } else { %>Not marked complete yet. It can be cleared once the member marks it complete.<% } %>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="sub">Internal notes for the final review. Each note appears on that item in the review, and stays out of what the member sees.</div>
+      <% items.forEach(it => { %>
+        <label for="note-<%= it.key %>" class="note-label"><%= it.name %></label>
+        <textarea id="note-<%= it.key %>" name="notes[<%= it.key %>]" rows="2" placeholder="<%= it.hint %>"><%= it.note %></textarea>
+      <% }) %>
+    </div>
+
+    <div class="actions">
+      <% if (state === 'done') { %>
+        <label class="sub" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" name="email" checked> Email the member</label>
+        <button class="btn" type="submit">Save notes</button>
+        <button class="btn primary" type="submit" formaction="/admin/members/<%= user.id %>/sections/<%= key %>/clear">Save notes and clear <%= name %></button>
+      <% } else { %>
+        <button class="btn" type="submit">Save notes</button>
+        <% if (state === 'cleared') { %>
+          <button class="btn quiet" type="submit" formaction="/admin/members/<%= user.id %>/sections/<%= key %>/unclear" formnovalidate>Undo clear</button>
+        <% } %>
+      <% } %>
+    </div>
+  </form>
+
+  <dl class="qa">
+    <% if (!answers.length) { %><div><dt>&nbsp;</dt><dd class="empty">No answers yet.</dd></div><% } %>
+    <% answers.forEach(a => { %>
+      <div>
+        <dt><%= a.label %></dt>
+        <dd>
+          <% if (a.files) { %>
+            <% if (!a.files.length) { %><span class="empty">No files</span><% } %>
+            <div class="files"><% a.files.forEach(f => { %><a href="/admin/files/<%= f.id %>" target="_blank" rel="noopener"><%= f.link_url && f.file_name === 'External Link' ? f.link_url : f.file_name %></a><% }) %></div>
+          <% } else if (a.value) { %><span class="val"><%= a.value %></span><% } else { %><span class="empty">No answer</span><% } %>
+        </dd>
+      </div>
+    <% }) %>
+  </dl>
+</div>
+</body></html>

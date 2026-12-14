@@ -1,0 +1,41 @@
+<%- include('head', { pageTitle: 'Status' }) %>
+<style>
+  .chk { display:flex; gap:14px; padding:16px 0; border-bottom:1px solid var(--rule-2); }
+  .dot { width:12px; height:12px; margin-top:4px; flex-shrink:0; }
+  .dot.ok { background:#2E9E5B; } .dot.bad { background:#B42318; } .dot.off { background:#C9CED6; }
+</style>
+<div class="wrap">
+  <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap;">
+    <div><h1>Status</h1><p class="sub" style="margin-top:4px;">Checked just now. Reload to check again.</p></div>
+    <form method="POST" action="/admin/status/test-email"><button class="btn">Send me a test email</button></form>
+  </div>
+  <% if (msg) { %><div class="msg <%= /failed/.test(msg) ? 'err' : '' %>" style="margin-top:20px;"><%= msg %></div><% } %>
+
+  <div style="border-top:1px solid var(--ink); margin-top:20px;">
+    <% checks.forEach(c => { %>
+      <div class="chk"><span class="dot <%= c.ok ? 'ok' : 'bad' %>"></span>
+        <div><div style="font-weight:600;"><%= c.name %>: <%= c.ok ? 'Working' : 'Not working' %></div><div class="sub" style="margin-top:2px;"><%= c.detail %></div></div></div>
+    <% }) %>
+    <% switches.forEach(s => { %>
+      <div class="chk"><span class="dot <%= s.on ? 'ok' : 'off' %>"></span>
+        <div><div style="font-weight:600;"><%= s.label %>: <%= s.on ? 'On' : 'Off' %></div><div class="sub" style="margin-top:2px;"><%= s.help %> <a href="/admin/settings">Change in Settings</a></div></div></div>
+    <% }) %>
+  </div>
+
+  <div class="label" style="margin-top:40px;">Daily job: recent runs</div>
+  <table class="list" style="margin-top:8px;">
+    <thead><tr><th>Started</th><th>Job</th><th>Result</th><th>Details</th></tr></thead>
+    <tbody>
+    <% if (!runs.length) { %><tr><td colspan="4" class="sub" style="padding:24px 0;">No runs recorded yet.</td></tr><% } %>
+    <% runs.forEach(r => { const s = r.summary || {}; %>
+      <tr>
+        <td class="sub"><%= fmtDateTime(r.started_at) %></td>
+        <td><%= r.job %></td>
+        <td class="state <%= r.outcome === 'failed' ? 'alert' : '' %>"><%= { ok: 'Done', failed: 'Failed', skipped: 'Skipped', running: 'Running' }[r.outcome] || r.outcome %></td>
+        <td class="sub"><%= s.reason || s.text || (s.sent != null ? `${s.sent} sent, ${s.errors || 0} errors` : '') %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+</body></html>

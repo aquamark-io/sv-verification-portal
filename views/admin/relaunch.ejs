@@ -1,0 +1,73 @@
+<%- include('head', { pageTitle: 'Relaunch' }) %>
+<%
+  const waiting = list.filter(m => !m.sent_at);
+  const counts = Object.keys(SITUATION).map(k => [k, waiting.filter(m => m.situation === k).length]);
+%>
+<style>
+  .two { display:grid; grid-template-columns: 1fr 380px; gap:36px; margin-top:24px; }
+  @media (max-width: 960px) { .two { grid-template-columns: 1fr; } }
+  .box { background:#fff; border:1px solid var(--rule); padding:18px; margin-bottom:14px; }
+  .box h3 { font-size:14px; font-weight:600; margin-bottom:6px; }
+  .box p { color:var(--ink-2); font-size:13px; margin-bottom:12px; }
+  .tabs a { margin-right:14px; font-size:13px; }
+  .tabs a.on { font-weight:700; text-decoration:none; color:var(--ink); }
+  iframe { width:100%; height:820px; border:1px solid var(--rule); background:#fff; }
+</style>
+<div class="wrap" style="max-width:1200px;">
+  <h1>Relaunch invitation</h1>
+  <p class="sub" style="margin-top:4px;">One email inviting every member to the upgraded portal. Each member gets it once. Check-ins start 14 days after a member&rsquo;s invitation.</p>
+  <% if (msg) { %><div class="msg <%= /failed|Type SEND|off in Settings/.test(msg) ? 'err' : '' %>" style="margin-top:18px;"><%= msg %></div><% } %>
+
+  <div class="two">
+    <div>
+      <div class="label">Preview</div>
+      <p class="sub" style="margin:4px 0 10px;">Subject: <strong style="color:var(--ink);"><%= subject %></strong>. One paragraph changes with each member&rsquo;s situation:</p>
+      <div class="tabs" style="margin-bottom:10px;">
+        <% Object.entries(SITUATION).forEach(([k, v], i) => { %><a href="#" data-as="<%= k %>" class="<%= i === 0 ? 'on' : '' %>"><%= v %></a><% }) %>
+      </div>
+      <iframe id="pv" src="/admin/relaunch/preview?as=in_progress" title="Email preview"></iframe>
+    </div>
+
+    <div>
+      <div class="label" style="margin-bottom:8px;">Send</div>
+      <form class="box" method="POST" action="/admin/relaunch/test">
+        <h3>1. Send yourself a test</h3>
+        <p>Goes only to <%= admin.email %>.</p>
+        <select name="as" style="margin-bottom:10px;"><% Object.entries(SITUATION).forEach(([k, v]) => { %><option value="<%= k %>"><%= v %> version</option><% }) %></select><br>
+        <button class="btn">Send me a test</button>
+      </form>
+
+      <form class="box" method="POST" action="/admin/relaunch/send" onsubmit="return confirm('Send the invitation to <%= waiting.length %> members now?')">
+        <h3>2. Send to members</h3>
+        <% if (!waiting.length) { %>
+          <p>Everyone has been invited.</p>
+        <% } else if (!emailsOn) { %>
+          <p><strong style="color:var(--alert);">Customer emails are off.</strong> Turn them on in <a href="/admin/settings">Settings</a> first. (The daily job can stay off.)</p>
+        <% } else { %>
+          <p>Sends to <strong><%= waiting.length %></strong> members who haven&rsquo;t had it: <%= counts.filter(c => c[1]).map(c => c[1] + ' ' + SITUATION[c[0]].toLowerCase()).join(', ') %>. Type <strong>SEND</strong> to confirm.</p>
+          <input type="text" name="confirm" placeholder="SEND" autocomplete="off" style="margin-bottom:10px; max-width:140px;"><br>
+          <button class="btn primary">Send <%= waiting.length %> invitations</button>
+        <% } %>
+      </form>
+
+      <div class="label" style="margin-top:22px;">Members (<%= list.length %>)</div>
+      <table class="list" style="margin-top:8px;">
+        <tbody>
+        <% list.forEach(m => { %>
+          <tr><td style="padding:9px 8px 9px 0;"><a href="/admin/members/<%= m.id %>"><%= m.company_name %></a><div class="sub"><%= SITUATION[m.situation] %><%= m.situation === 'in_progress' || m.situation === 'past_due' ? ', ' + m.done + ' of ' + m.total + ' done' : '' %></div></td>
+            <td class="sub" style="padding:9px 0; text-align:right; white-space:nowrap;"><%= m.sent_at ? 'Sent ' + fmtDate(m.sent_at) : 'Not sent' %></td></tr>
+        <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script>
+  document.querySelectorAll('.tabs a').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    document.querySelectorAll('.tabs a').forEach(x => x.classList.remove('on'));
+    a.classList.add('on');
+    document.getElementById('pv').src = '/admin/relaunch/preview?as=' + a.dataset.as;
+  }));
+</script>
+</body></html>

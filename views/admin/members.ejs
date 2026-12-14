@@ -1,0 +1,61 @@
+<%- include('head', { pageTitle: 'Members' }) %>
+<style>
+  .sec { display:inline-flex; align-items:center; gap:6px; font-size:13px; text-decoration:none; color:var(--ink-2); white-space:nowrap; }
+  .sec:hover { color:var(--ink); text-decoration:underline; }
+  .box { width:12px; height:12px; display:inline-block; flex-shrink:0; }
+  .sec.open .box, .legend .open .box { background:#E5534B; }
+  .sec.open { color:#B83A33; }
+  .sec.done .box { background:#E8B400; }
+  .sec.done { color:#8A6500; font-weight:600; }
+  .sec.cleared .box { background:#2E9E5B; }
+  .sec.cleared { color:#1F7A44; font-weight:600; }
+  .sec.na .box { background:#D6D6D6; }
+  .sec.na { color:#8A8A8A; }
+  .legend { display:flex; gap:18px; margin:0 0 14px; }
+  .filters a { margin-left:12px; }
+  .filters a.on { font-weight:600; color:var(--ink); text-decoration:none; }
+  .waiting { display:inline-block; margin-top:4px; font-size:12px; font-weight:600; color:var(--ink); }
+</style>
+<div class="wrap">
+  <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:20px; flex-wrap:wrap;">
+    <div>
+      <h1>Members</h1>
+      <div class="sub" style="margin-top:4px;">Open a member for their details and actions (extend, close), or a requirement to see their answers and files and clear it. Clearing can email the member.</div>
+    </div>
+    <div class="sub filters">
+      <span>Show:</span><a href="?show=open&sort=<%= sort %>" class="<%= show === 'open' ? 'on' : '' %>">In progress</a><a href="?show=past_due&sort=<%= sort %>" class="<%= show === 'past_due' ? 'on' : '' %>">Past due</a><a href="?show=all&sort=<%= sort %>" class="<%= show === 'all' ? 'on' : '' %>">All</a>
+      <span style="margin-left:18px;">Sort:</span><a href="?show=<%= show %>&sort=waiting" class="<%= sort !== 'name' ? 'on' : '' %>">Waiting first</a><a href="?show=<%= show %>&sort=name" class="<%= sort === 'name' ? 'on' : '' %>">Name</a>
+    </div>
+  </div>
+  <% if (msg) { %><div class="msg <%= /^Error/.test(msg) ? 'err' : '' %>"><%= msg %></div><% } %>
+  <% if (loadError) { %><div class="msg err"><%= loadError %></div><% } %>
+
+  <div class="legend sub">
+    <span class="sec open"><span class="box"></span>Open</span>
+    <span class="sec done"><span class="box"></span>Done by member, waiting for you to clear</span>
+    <span class="sec cleared"><span class="box"></span>Cleared</span>
+    <span class="sec na"><span class="box"></span>Not required (owner-only team)</span>
+  </div>
+
+  <table class="list">
+    <thead><tr><th>Member</th><% sections.forEach(s => { %><th><%= s.name %></th><% }) %><th>Fee</th><th>Target date</th></tr></thead>
+    <tbody>
+    <% if (!members.length) { %><tr><td colspan="<%= sections.length + 3 %>" class="sub" style="padding:30px 0;">No members.</td></tr><% } %>
+    <% members.forEach(m => { %>
+      <tr>
+        <td>
+          <a href="/admin/members/<%= m.id %>" style="font-weight:600;"><%= m.company_name %></a><% if (m.pastDue) { %> <span style="font-size:11px; font-weight:700; color:#B42318; margin-left:4px;">PAST DUE</span><% } %>
+          <div class="sub"><%= m.member_number %><% if (m.closed_at) { %> &middot; closed<% } else if (m.certification_status && m.certification_status !== 'applied') { %> &middot; <%= m.certification_status.replace('_', ' ') %><% } %></div>
+          <% if (m.waiting) { %><span class="waiting"><%= m.waiting %> to clear</span><% } %>
+        </td>
+        <% m.progress.forEach(s => { %>
+          <td><a class="sec <%= s.state %>" href="/admin/members/<%= m.id %>/sections/<%= s.key %>" title="<%= { open: 'Not done yet', done: 'Done by member, not cleared', cleared: 'Cleared ' + fmtDate(s.cleared_at), na: 'Not required: owner-only team' }[s.state] %>"><span class="box"></span><%= { open: 'Open', done: 'Done', cleared: 'Cleared', na: 'N/A' }[s.state] %></a></td>
+        <% }) %>
+        <td class="sub"><%= m.payment_status === 'paid' ? 'Paid' : '—' %></td>
+        <td class="sub"><%= m.deadline ? fmtDate(m.deadline) : '—' %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+</body></html>

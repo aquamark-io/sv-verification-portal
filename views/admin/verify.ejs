@@ -1,0 +1,17 @@
+<%- include('head', { pageTitle: 'Sign in', hideLogout: true }) %>
+<div class="wrap" style="max-width:400px; padding-top:80px;">
+  <form method="POST" action="/admin/login/verify" style="background:#fff; border:1px solid var(--rule); padding:28px;">
+    <h1 style="font-size:22px; margin-bottom:6px;">Check your email</h1>
+    <p class="sub" style="margin-bottom:18px;">If <strong><%= email %></strong> is an admin, a 6-digit code is on its way. It expires in 10 minutes.</p>
+    <% if (resent) { %><div class="msg">A new code is on its way.</div><% } %>
+    <% if (error) { %><div class="msg err"><%= error %></div><% } %>
+    <label class="label" for="code">Code</label>
+    <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autofocus required style="margin-top:6px; font-size:20px; letter-spacing:4px;">
+    <button type="submit" class="btn primary" style="margin-top:16px; width:100%;">Sign in</button>
+  </form>
+  <div style="display:flex; justify-content:space-between; margin-top:14px;">
+    <form method="POST" action="/admin/login/resend"><button class="btn quiet" style="padding-left:0;">Send a new code</button></form>
+    <a href="/admin/login" class="btn quiet" style="padding-right:0;">Use a different email</a>
+  </div>
+</div>
+</body></html>

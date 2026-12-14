@@ -1,0 +1,621 @@
+<%- include('partials/head', { pageTitle: definition.title }) %>
+<div class="layout">
+  <%- include('partials/sidebar') %>
+
+  <main class="main">
+    <div class="page-header">
+      <h1><%= definition.title %></h1>
+      <% if (definition.description) { %><p><%= definition.description %></p><% } %>
+    </div>
+
+
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      document.addEventListener('DOMContentLoaded', () => {
+        const main = document.querySelector('.main');
+        const ref = main.querySelector('.page-header').nextElementSibling;
+        function showAlert(cls, msg) {
+          const el = document.createElement('div');
+          el.className = 'alert ' + cls;
+          el.textContent = msg;
+          main.insertBefore(el, ref);
+          setTimeout(() => el.remove(), 4000);
+        }
+        if (params.get('saved') === 'true') showAlert('alert-success', 'Responses saved successfully.');
+        if (params.get('uploaded') === 'true') showAlert('alert-success', 'File uploaded successfully.');
+        if (params.get('deleted') === 'true') showAlert('alert-success', 'File removed.');
+        if (params.get('error')) showAlert('alert-error', 'Something went wrong. Please try again.');
+      });
+    </script>
+
+    <!-- Section Status -->
+    <div class="card" style="padding:14px 20px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <div style="font-size:13.5px; font-weight:600; color:var(--text-secondary);">Section Status</div>
+        <% if (typeof notRequired !== 'undefined' && notRequired) { %>
+          <span class="badge badge-verification" style="font-size:11px;">Not required</span>
+        <% } else if (section && section.cleared_at) { %>
+          <span class="badge badge-certified">✓ Cleared</span>
+        <% } else if (definition.optional) { %>
+          <span class="badge badge-verification" style="font-size:11px;">Optional</span>
+        <% } else { %>
+          <span class="badge <%= section?.status === 'complete' ? 'badge-certified' : 'badge-incomplete' %>">
+            <%= section?.status === 'complete' ? '✓ Complete' : '○ Incomplete' %>
+          </span>
+        <% } %>
+      </div>
+      <% if (definition.purposeNote) { %>
+        <div style="margin-top:8px; font-size:13.5px; color:var(--text-secondary); line-height:1.7;"><%- definition.purposeNote %></div>
+      <% } %>
+      <% if (definition.remediationNote) { %>
+        <div style="margin-top:14px; font-weight:700; color:var(--slate); font-size:14px; line-height:1.6;"><%= definition.remediationNote %></div>
+      <% } %>
+    </div>
+
+    <% if (typeof notRequired !== 'undefined' && notRequired) { %>
+    <div class="card">
+      <p style="margin:0; font-size:15px; line-height:1.7; color:var(--text-secondary);">Not required. You told us only the owner(s) or founding team handle merchant files. If that changes, update your answer on <a href="/portal/sections/registration">Company</a>.</p>
+    </div>
+    <% } else { %>
+    <!-- Questions & Responses Form -->
+    <div class="card">
+      <% if (definition.optional) { %><div class="card-subtitle">This section is optional and recommended, but not required for certification.</div><% } %>
+
+      <form method="POST" action="/portal/sections/<%= sectionKey %>/save" id="sectionForm">
+        <% definition.questions.forEach(q => { %>
+          <%
+            // Build conditional attributes
+            let condAttr = '';
+            let condClass = '';
+            if (q.showWhen) {
+              if (q.showWhen.value) {
+                condAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-value="${q.showWhen.value}"`;
+              } else if (q.showWhen.includes) {
+                condAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-includes="${q.showWhen.includes}"`;
+              } else if (q.showWhen.notIncludes) {
+                condAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-not-includes="${q.showWhen.notIncludes}"`;
+              } else if (q.showWhen.includesAny) {
+                condAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-includes-any="${q.showWhen.includesAny.join('||')}"`;
+              } else if (q.showWhen.notEmpty) {
+                condAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-not-empty="true"`;
+              } else if (q.showWhen.brokerFlowComplete) {
+                condAttr = `data-show-when-broker-flow-complete="true"`;
+              } else if (q.showWhen.and) {
+                condAttr = `data-show-when-and='${JSON.stringify(q.showWhen.and).replace(/'/g, '&#39;')}'`;
+              } else if (q.showWhen.or) {
+                condAttr = `data-show-when-or='${JSON.stringify(q.showWhen.or).replace(/'/g, '&#39;')}'`;
+              }
+              condClass = 'conditional-hidden';
+            }
+          %>
+
+          <% if (q.type === 'select') { %>
+            <div class="form-group conditional-field" <%- condAttr %>>
+              <label class="form-label" for="<%= q.key %>"><%= q.label %><% if (q.labelNote) { %> <span style="font-weight:400; font-size:12.5px; color:var(--text-muted);"><%= q.labelNote %></span><% } %></label>
+              <% if (q.sublabel) { %><div class="form-hint"><%- q.sublabel %></div><% } %>
+              <% if (q.hint) { %><div class="form-hint"><%= q.hint %></div><% } %>
+              <select class="form-select" id="<%= q.key %>" name="<%= q.key %>">
+                <option value="">— Select —</option>
+                <% q.options.forEach(opt => {
+                     const optValue = typeof opt === 'object' ? opt.value : opt;
+                     const optLabel = typeof opt === 'object' ? opt.label : opt; %>
+                  <option value="<%= optValue %>" <%= responses[q.key] === optValue ? 'selected' : '' %>><%= optLabel %></option>
+                <% }); %>
+              </select>
+            </div>
+
+          <% } else if (q.type === 'multi_select') { %>
+            <%
+              const hasDescriptions = q.options.some(o => typeof o === 'object' && o !== null && o.description);
+            %>
+            <div class="form-group conditional-field" <%- condAttr %>>
+              <label class="form-label"><%- q.label %></label>
+              <% if (q.sublabel) { %><div class="form-hint"><%- q.sublabel %></div><% } %>
+              <% if (hasDescriptions) { %>
+                <div class="safeguard-list" data-key="<%= q.key %>">
+                  <% q.options.forEach(opt => {
+                    const optValue = (typeof opt === 'object' && opt !== null) ? opt.value : opt;
+                    const optLabel = (typeof opt === 'object' && opt !== null) ? (opt.label || opt.value) : opt;
+                    const optDescription = (typeof opt === 'object' && opt !== null) ? opt.description : null;
+                    const isChecked = Array.isArray(responses[q.key]) && responses[q.key].includes(optValue);
+                    if (opt && opt.legacy && !isChecked) return;
+                  %>
+                    <div class="safeguard-option">
+                      <div class="safeguard-option-row">
+                        <label class="safeguard-option-main">
+                          <input type="checkbox" name="<%= q.key %>" value="<%= optValue %>" <%= isChecked ? 'checked' : '' %>>
+                          <span class="safeguard-option-title"><%- optLabel %></span>
+                        </label>
+                        <button type="button" class="safeguard-detail-toggle" onclick="showSafeguardDetail(this)" aria-label="More information about <%- optLabel %>" title="More information about <%- optLabel %>">Details</button>
+                      </div>
+                      <div class="safeguard-option-body"><%- optDescription %></div>
+                    </div>
+                  <% }); %>
+                </div>
+              <% } else { %>
+                <div class="multi-select-group" data-key="<%= q.key %>">
+                  <% q.options.forEach(opt => {
+                    const optValue = (typeof opt === 'object' && opt !== null) ? opt.value : opt;
+                    const optLabel = (typeof opt === 'object' && opt !== null) ? opt.label : opt;
+                    const isChecked = Array.isArray(responses[q.key]) && responses[q.key].includes(optValue);
+                    if (opt && opt.legacy && !isChecked) return;
+                  %>
+                    <label class="multi-select-option">
+                      <input type="checkbox" name="<%= q.key %>" value="<%= optValue %>" <%= isChecked ? 'checked' : '' %>>
+                      <span class="multi-select-label"><%- optLabel %></span>
+                    </label>
+                  <% }); %>
+                </div>
+              <% } %>
+            </div>
+
+          <% } else if (q.type === 'banner') { %>
+            <div class="form-group conditional-field" <%- condAttr %> style="padding:16px 18px; background:var(--navy); border-radius:3px;">
+              <p style="font-size:14px; color:var(--white); line-height:1.7; margin:0;"><%- q.text %></p>
+            </div>
+
+          <% } else if (q.type === 'info') { %>
+            <div class="form-group conditional-field" <%- condAttr %> style="padding:14px 16px; background:var(--white); border-radius:3px; border:1px solid var(--border-light);">
+              <div class="form-label" style="margin-bottom:6px; display:flex; align-items:center; gap:8px;"><span style="font-size:15px; line-height:1;">&#128161;</span><span><%= q.label %></span></div>
+              <p style="font-size:13px; color:var(--text-secondary); line-height:1.7; margin:0;"><%- q.text %></p>
+            </div>
+
+          <% } else if (q.type === 'partner_note') { %>
+            <div class="form-group conditional-field" <%- condAttr %> style="padding:14px 16px; background:var(--white); border-radius:3px; border:1px solid var(--border-light); border-left:3px solid var(--slate);">
+              <div style="font-size:13.5px; font-weight:600; color:var(--text-primary); margin-bottom:4px;"><%= q.label %></div>
+              <p style="font-size:13px; color:var(--text-secondary); line-height:1.7; margin:0;"><%- q.text %></p>
+            </div>
+
+          <% } else if (q.type === 'section-break') { %>
+            <div class="form-group conditional-field" <%- condAttr %>>
+              <hr class="section-break">
+            </div>
+
+          <% } else if (q.type === 'success' && sectionKey === 'document_protection') { %>
+            <div class="form-group conditional-field" <%- condAttr %>>
+              <div class="success-banner">
+                <svg class="alert-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#22A447"/><path d="M7.2 12.4l3.1 3.1 6.5-6.7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <p class="success-text"><% if (q.label) { %><strong><%= q.label %></strong> <% } %><%- q.text %></p>
+              </div>
+            </div>
+
+          <% } else if (q.type === 'warning') { %>
+            <div class="form-group conditional-field" <%- condAttr %>>
+              <div class="warning-banner">
+                <svg class="alert-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 22.5 21h-21L12 2.5z" fill="#C62828"/><rect x="11" y="9" width="2" height="6.5" rx="1" fill="#fff"/><circle cx="12" cy="18" r="1.15" fill="#fff"/></svg>
+                <div>
+                  <p class="warning-text"><strong class="warning-title-inline"><%= q.label %></strong> <%- q.text %><% if (q.altText) { %> <%- q.altText %><% } %></p>
+                  <% if (!q.noButton) { %><a href="<%= q.buttonHref || 'https://securevendor.org/download-safeguards/' %>" target="_blank" rel="noopener" class="warning-btn"><%= q.buttonLabel || 'See examples' %></a><% } %>
+                </div>
+              </div>
+            </div>
+
+          <% } else if (q.type === 'text') { %>
+            <div class="form-group conditional-field" <%- q.optional ? 'data-optional="true"' : '' %> <%- condAttr %>>
+              <label class="form-label" for="<%= q.key %>"><%= q.label %><% if (q.labelNote) { %> <span style="font-weight:400; font-size:12.5px; color:var(--text-muted);"><%= q.labelNote %></span><% } %></label>
+              <% if (q.hint) { %><div class="form-hint"><%= q.hint %></div><% } %>
+              <input class="form-input" type="text" id="<%= q.key %>" name="<%= q.key %>" value="<%= responses[q.key] || '' %>" placeholder="<%= q.placeholder || '' %>">
+            </div>
+
+          <% } else if (q.type === 'checkbox') { %>
+            <div class="form-group conditional-field" <%- condAttr %> style="display:flex; align-items:flex-start; gap:10px; margin-top:24px; padding:14px 16px; background:var(--cloud); border-radius:3px; border:1px solid var(--border-light);">
+              <input type="hidden" name="<%= q.key %>" value="">
+              <input type="checkbox" id="<%= q.key %>" name="<%= q.key %>" value="Yes" style="margin-top:3px; width:18px; height:18px; flex-shrink:0;" <%= responses[q.key] === 'Yes' ? 'checked' : '' %>>
+              <label for="<%= q.key %>" style="font-size:13px; font-weight:500; color:var(--text-secondary); line-height:1.6; cursor:pointer;"><%- q.label %></label>
+            </div>
+
+          <% } else if (q.type === 'textarea') { %>
+            <div class="form-group conditional-field note-box" <%- q.optional ? 'data-optional="true"' : '' %> <%- condAttr %>>
+              <div class="form-label-row">
+                <label class="form-label" for="<%= q.key %>"><%= q.label %><% if (q.labelNote) { %> <span style="font-weight:400; font-size:12.5px; color:var(--text-muted);"><%= q.labelNote %></span><% } %></label>
+                <% if (q.showExamples) { %>
+                  <button type="button" class="examples-toggle" data-target="examples-<%= q.key %>">See examples</button>
+                <% } %>
+              </div>
+              <% if (q.sublabel) { %><div class="form-hint"><%- q.sublabel %></div><% } %>
+              <% if (q.hint) { %><div class="form-hint"><%= q.hint %></div><% } %>
+              <% if (q.sameNote) { %><div class="conditional-field" data-show-when-and='<%- JSON.stringify(q.sameNote.when).replace(/'/g, "&#39;") %>' style="font-size:14px; color:var(--text-muted); margin-bottom:6px;"><%= q.sameNote.text %></div><% } %>
+              <textarea class="form-textarea" id="<%= q.key %>" name="<%= q.key %>" placeholder="<%= q.placeholder || 'Describe...' %>"><%= responses[q.key] || '' %></textarea>
+              <% if (q.showExamples) { %>
+                <div id="examples-<%= q.key %>" class="examples-panel" style="display:none;">
+                  <div class="examples-panel-title">Common Approaches</div>
+                  <div class="examples-panel-note">The goal is to have a reasonable safeguard(s) in place to mitigate opportunities for unauthorized external sharing of sensitive information. Send SUPPORT a message from the MESSAGES tab if you'd like some guidance. These are just some examples — not a required list. </div>
+                  <ul>
+                    <li>View-only document access.</li>
+                    <li>Secure document delivery &mdash; forms, links, API.</li>
+                    <li>Company-managed devices &mdash; restricting access to unauthorized cloud storage, USB drives, and other removable or external transfer methods.</li>
+                    <li>Email account / tenant restrictions &mdash; allow access to approved company email accounts while blocking personal or unauthorized email accounts on company-managed devices.</li>
+                    <li>Outbound email quarantine on specific messages (e.g. outbound + attachments + sent to external or personal domain).</li>
+                    <li>CASB (Cloud Access Security Broker) (e.g. <a href="https://www.netskope.com/" target="_blank" rel="noopener">Netskope</a>) &mdash; applies access and data controls across cloud applications, such as restricting personal accounts, downloads, uploads, syncing, or use from unmanaged devices. Netskope describes CASB as a policy-enforcement layer for managed and unmanaged cloud applications.</li>
+                    <li>Document watermarking &mdash; www.aquamark.io or equivalent.</li>
+                    <li>Attachments route automatically to a CRM or equivalent, limiting human access via email.</li>
+                    <li>Enterprise browser or browser isolation tools (e.g. Island) &mdash; can restrict downloads, copy/paste, screenshots, uploads, or other data movement within specific apps.</li>
+                    <li>Web/DNS filtering &mdash; rules enforced through a firewall, secure web gateway, DNS filtering service, or managed device that block access to selected domains such as personal email or cloud-storage sites.</li>
+                    <li>Browser management policies &mdash; settings configured through browser management platforms such as <a href="https://chromeenterprise.google/" target="_blank" rel="noopener">Chrome Enterprise</a>/Google Admin or Microsoft Intune, Group Policy, and <a href="https://explore.microsoft.com/en-us/edge/business?form=MA13FJ" target="_blank" rel="noopener">Edge for Business</a> to restrict browser sign-in to approved company accounts, block specific websites, or enforce other browser-level controls. Microsoft Edge specifically supports policies restricting which accounts may sign in.</li>
+                    <li>MDM / endpoint management (e.g. <a href="https://www.microsoft.com/en-us/security/business/microsoft-intune" target="_blank" rel="noopener">Intune</a>, <a href="https://www.jamf.com/" target="_blank" rel="noopener">Jamf</a>) &mdash; centrally applies and enforces device-level security policies, such as app restrictions, browser controls, USB restrictions, and access requirements, regardless of the network being used.</li>
+                    <li>DLP (Data Loss Prevention) software (e.g. Microsoft Purview DLP) &mdash; detects sensitive information and applies rules to prevent or restrict unauthorized sharing through email, uploads, cloud apps, or other transfer methods. Microsoft Purview DLP supports policies that can block external email sharing based on configured conditions.</li>
+                  </ul>
+                </div>
+              <% } %>
+            </div>
+          <% } %>
+        <% }); %>
+
+        <div style="border-top:1px solid var(--border-light); padding-top:20px; margin-top:24px;">
+          <div class="btn-group">
+            <button type="submit" name="_mark_complete" value="false" class="btn btn-secondary">Save Progress</button>
+            <button type="submit" name="_mark_complete" value="true" class="btn btn-primary" id="markCompleteBtn">Save &amp; Mark Complete</button>
+          </div>
+          <div id="completionError" style="display:none; font-size:12.5px; color:var(--red); margin-top:10px; padding:10px 14px; background:var(--red-bg); border:1px solid var(--red-border); border-radius:3px;"></div>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">
+            You can return and edit your responses at any time, even after marking complete.
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- File Upload Sections (conditional) -->
+    <% const hasEvidence = definition.questions.some(q => q.type === 'file'); %>
+    <% if (hasEvidence) { %>
+    <section class="evidence-zone">
+      <div style="margin:0 0 16px;">
+        <div style="font-size:20px; font-weight:700; color:var(--text-primary);">Upload Evidence</div>
+      </div>
+    <% } %>
+    <% definition.questions.forEach(q => { %>
+      <% if (q.type === 'file' && q.legacyUploadsOnly && !uploads.some(u => u.field_key === q.key)) return; %>
+      <% if (q.type === 'file') { %>
+        <%
+          let fileCondAttr = '';
+          if (q.showWhen) {
+            if (q.showWhen.value) {
+              fileCondAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-value="${q.showWhen.value}"`;
+            } else if (q.showWhen.includes) {
+              fileCondAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-includes="${q.showWhen.includes}"`;
+            } else if (q.showWhen.notIncludes) {
+              fileCondAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-not-includes="${q.showWhen.notIncludes}"`;
+            } else if (q.showWhen.includesAny) {
+              fileCondAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-includes-any="${q.showWhen.includesAny.join('||')}"`;
+            } else if (q.showWhen.notEmpty) {
+              fileCondAttr = `data-show-when-key="${q.showWhen.key}" data-show-when-not-empty="true"`;
+            } else if (q.showWhen.and) {
+              fileCondAttr = `data-show-when-and='${JSON.stringify(q.showWhen.and).replace(/'/g, '&#39;')}'`;
+            } else if (q.showWhen.or) {
+              fileCondAttr = `data-show-when-or='${JSON.stringify(q.showWhen.or).replace(/'/g, '&#39;')}'`;
+            }
+          }
+        %>
+        <div class="card conditional-field file-upload-card" data-field-key="<%= q.key %>" <%- q.optional ? 'data-optional="true"' : '' %> <%- fileCondAttr %>>
+          <% if (q.topic) { %>
+            <div class="card-title" style="font-size:16px;"><%= q.topic %></div>
+            <div style="font-size:14.5px; color:var(--text-secondary); font-weight:400; margin-top:4px; line-height:1.6;"><%- q.label %></div>
+            <% if (!q.legacyUploadsOnly) { %>
+              <div style="font-size:13px; color:var(--text-muted); margin-top:10px; line-height:1.7;"><span style="background:#FFF9DB; padding:1px 4px; -webkit-box-decoration-break:clone; box-decoration-break:clone;">Use full-screen screenshots that show the system name. Redact sensitive information. Upload as many files as you need.</span></div>
+              <% if (q.sameNote) { %><div class="conditional-field" data-show-when-and='<%- JSON.stringify(q.sameNote.when).replace(/'/g, "&#39;") %>' style="font-size:13px; color:var(--text-muted); margin-top:6px; line-height:1.7;"><%= q.sameNote.text %></div><% } %>
+            <% } %>
+          <% } else { %>
+            <div class="card-title" style="font-size:14.5px;"><%= q.label %></div>
+          <% } %>
+          <% if (q.sublabel) { %>
+            <div style="font-size:13px; color:var(--text-muted); font-weight:400; margin-top:2px; line-height:1.7;"><%- q.sublabel %></div>
+          <% } %>
+          <%
+            const fieldUploads = uploads.filter(u => u.field_key === q.key);
+          %>
+          <% if (fieldUploads.length > 0) { %>
+            <div style="margin-top:12px;">
+              <% fieldUploads.forEach(u => { %>
+                <div class="upload-row">
+                  <div>
+                    <div class="file-name">
+                      <% if (u.link_url && !u.file_path) { %>
+                        🔗 <a href="<%= u.link_url %>" target="_blank" style="color:var(--blue-accent);"><%= u.link_url %></a>
+                      <% } else { %>
+                        📄 <%= u.file_name %>
+                      <% } %>
+                    </div>
+                    <div class="file-meta">
+                      <%= u.file_size ? (u.file_size / 1024).toFixed(0) + ' KB' : '' %>
+                      · Uploaded <%= new Date(u.uploaded_at).toLocaleDateString('en-US', { month:'short', day:'numeric' }) %>
+                    </div>
+                  </div>
+                  <div class="actions">
+                    <% if (u.file_path) { %>
+                      <a href="/portal/uploads/download/<%= u.id %>" class="btn btn-secondary" style="font-size:12px; padding:5px 10px;">Download</a>
+                    <% } %>
+                    <form method="POST" action="/portal/sections/<%= sectionKey %>/upload/<%= u.id %>/delete" style="display:inline;">
+                      <button type="submit" class="btn btn-danger" onclick="return confirm('Remove this file?')">Remove</button>
+                    </form>
+                  </div>
+                </div>
+              <% }); %>
+            </div>
+          <% } %>
+
+          <div class="upload-area" style="margin-top:12px;">
+            <form method="POST" action="/portal/sections/<%= sectionKey %>/upload" enctype="multipart/form-data">
+              <input type="hidden" name="field_key" value="<%= q.key %>">
+              <input type="file" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,.gif,.mp4,.mov,.doc,.docx,.xlsx">
+              <div style="display:none;">
+                <div class="or-divider">— ADD video links below —</div>
+                <div class="link-input-group">
+                  <input class="form-input" type="url" name="link_url" placeholder="https://...">
+                </div>
+              </div>
+              <button type="submit" class="btn btn-secondary" style="white-space:nowrap; margin-top:10px;">Submit</button>
+            </form>
+          </div>
+        </div>
+      <% } %>
+    <% }); %>
+    <% if (hasEvidence) { %></section><% } %>
+    <% } %>
+
+  </main>
+</div>
+
+<script>
+  // Conditional show/hide logic + mark-complete validation
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('sectionForm');
+    if (!form) return;
+    if (!form) return;
+
+    // Examples panel toggles
+    document.querySelectorAll('.examples-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const panel = document.getElementById(btn.getAttribute('data-target'));
+        if (!panel) return;
+        const isOpen = panel.style.display !== 'none';
+        panel.style.display = isOpen ? 'none' : '';
+        btn.textContent = isOpen ? 'See examples' : 'Hide examples';
+      });
+    });
+
+    // Track which field_keys already have uploads (server-rendered)
+    const uploadedFieldKeys = new Set(<%- JSON.stringify(uploads.map(u => u.field_key)) %>);
+
+    function getFieldValue(key) {
+      const el = form.querySelector(`[name="${key}"]`);
+      if (!el) return null;
+      if (!isElementVisible(el)) return null; // hidden fields count as unanswered
+      if (el.tagName === 'SELECT') return el.value;
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el.value;
+      return null;
+    }
+
+    function getMultiSelectValues(key) {
+      const checkboxes = form.querySelectorAll(`input[name="${key}"][type="checkbox"]`);
+      if (checkboxes.length === 0) return [];
+      if (!isElementVisible(checkboxes[0])) return []; // hidden fields count as unanswered
+      const vals = [];
+      checkboxes.forEach(cb => {
+        if (cb.checked) vals.push(cb.value);
+      });
+      return vals;
+    }
+
+    function isElementVisible(el) {
+      // Walk up the DOM — if any ancestor conditional-field is hidden, this is hidden
+      let node = el;
+      while (node && node !== document.body) {
+        if (node.style.display === 'none') return false;
+        node = node.parentElement;
+      }
+      return true;
+    }
+
+    function isBrokerFlowComplete() {
+      // Mirrors the main Submission Protection flow above the Direct
+      // Sales Team branch: every channel selected in deal_intake_methods
+      // must have a terminal answer before the direct sales question shows.
+      const methods = getMultiSelectValues('deal_intake_methods');
+      if (methods.length === 0) return false;
+
+      const needsSorPortalApi = methods.includes('Portal') || methods.includes('API');
+      const sorAccess = getFieldValue('sor_download_access');
+      const sorWatermark = getFieldValue('sor_watermarked');
+      const portalApiDone = !needsSorPortalApi || sorAccess === 'View-only' ||
+        (sorAccess === 'Downloadable' && !!sorWatermark);
+
+      const needsEmail = methods.includes('Email');
+      const emailRouting = getFieldValue('email_routing');
+      const emailDone = !needsEmail || !!emailRouting;
+
+      return portalApiDone && emailDone;
+    }
+
+    function evaluateConditions() {
+      const allConditional = document.querySelectorAll('.conditional-field');
+
+      function evaluateSingleCondition(cond) {
+        // Nested groups (used by partner question sets): { and: [...] } / { or: [...] }
+        if (cond.and) return cond.and.every(evaluateSingleCondition);
+        if (cond.or) return cond.or.some(evaluateSingleCondition);
+        const k = cond.key;
+        if (cond.value !== undefined) {
+          return getFieldValue(k) === cond.value;
+        } else if (cond.includesAny) {
+          const vals = getMultiSelectValues(k);
+          return cond.includesAny.some(v => vals.includes(v));
+        } else if (cond.includes !== undefined) {
+          const vals = getMultiSelectValues(k);
+          return vals.includes(cond.includes);
+        } else if (cond.notIncludes !== undefined) {
+          const vals = getMultiSelectValues(k);
+          return vals.length > 0 && !vals.includes(cond.notIncludes);
+        } else if (cond.notEmpty) {
+          return !!getFieldValue(k);
+        }
+        return false;
+      }
+
+      allConditional.forEach(el => {
+        const andConditions = el.getAttribute('data-show-when-and');
+        if (andConditions) {
+          const conditions = JSON.parse(andConditions.replace(/&#39;/g, "'"));
+          el.style.display = conditions.every(evaluateSingleCondition) ? '' : 'none';
+          return;
+        }
+        if (el.getAttribute('data-show-when-broker-flow-complete') === 'true') {
+          el.style.display = isBrokerFlowComplete() ? '' : 'none';
+          return;
+        }
+
+        const orConditions = el.getAttribute('data-show-when-or');
+        if (orConditions) {
+          const conditions = JSON.parse(orConditions.replace(/&#39;/g, "'"));
+          el.style.display = conditions.some(evaluateSingleCondition) ? '' : 'none';
+          return;
+        }
+
+        const key = el.getAttribute('data-show-when-key');
+        if (!key) {
+          el.style.display = '';
+          return;
+        }
+
+        const matchValue = el.getAttribute('data-show-when-value');
+        const matchIncludes = el.getAttribute('data-show-when-includes');
+        const matchNotIncludes = el.getAttribute('data-show-when-not-includes');
+        const matchIncludesAny = el.getAttribute('data-show-when-includes-any');
+        const matchNotEmpty = el.getAttribute('data-show-when-not-empty');
+
+        let visible = false;
+
+        if (matchValue) {
+          visible = getFieldValue(key) === matchValue;
+        } else if (matchIncludes) {
+          const vals = getMultiSelectValues(key);
+          visible = vals.includes(matchIncludes);
+        } else if (matchNotIncludes) {
+          const vals = getMultiSelectValues(key);
+          visible = vals.length > 0 && !vals.includes(matchNotIncludes);
+        } else if (matchIncludesAny) {
+          const vals = getMultiSelectValues(key);
+          const anyOf = matchIncludesAny.split('||');
+          visible = anyOf.some(v => vals.includes(v));
+        } else if (matchNotEmpty) {
+          const val = getFieldValue(key);
+          visible = !!val;
+        }
+
+        el.style.display = visible ? '' : 'none';
+      });
+    }
+
+    // Listen for changes on all form inputs
+    form.addEventListener('change', evaluateConditions);
+
+    // Initial evaluation on page load
+    evaluateConditions();
+
+    // Mark Complete validation — intercept form submit
+    form.addEventListener('submit', function(e) {
+      // Only validate on Mark Complete, not Save Progress
+      const submitter = e.submitter;
+      if (!submitter || submitter.value !== 'true') return;
+
+      const errorEl = document.getElementById('completionError');
+      errorEl.style.display = 'none';
+      const missing = [];
+
+      // 1. Validate visible questionnaire fields inside the form
+      const formGroups = form.querySelectorAll('.form-group.conditional-field');
+      formGroups.forEach(group => {
+        if (!isElementVisible(group)) return;
+        if (group.getAttribute('data-optional') === 'true') return;
+
+        // Check selects
+        const select = group.querySelector('select');
+        if (select && !select.value) {
+          const label = group.querySelector('.form-label');
+          if (label) missing.push(label.textContent.trim());
+          return;
+        }
+
+        // Check required textareas (ones that are visible)
+        const textarea = group.querySelector('textarea');
+        if (textarea && !textarea.value.trim()) {
+          const label = group.querySelector('.form-label');
+          if (label) missing.push(label.textContent.trim());
+          return;
+        }
+
+        // Check text inputs (skip hidden inputs used for checkboxes)
+        const textInput = group.querySelector('input[type="text"]');
+        if (textInput && !textInput.value.trim()) {
+          const label = group.querySelector('.form-label');
+          if (label) missing.push(label.textContent.trim());
+          return;
+        }
+
+        // Check multi-select groups — at least one must be checked
+        const multiGroup = group.querySelector('.multi-select-group');
+        if (multiGroup) {
+          const key = multiGroup.getAttribute('data-key');
+          const vals = getMultiSelectValues(key);
+          if (vals.length === 0) {
+            const label = group.querySelector('.form-label');
+            if (label) missing.push(label.textContent.trim());
+          }
+          return;
+        }
+
+        // Check checkbox (attestation) — look for checkbox input with value="Yes"
+        const checkbox = group.querySelector('input[type="checkbox"][value="Yes"]');
+        if (checkbox && !checkbox.checked) {
+          const label = group.querySelector('label[for="' + checkbox.id + '"]');
+          if (label) missing.push('Attestation checkbox');
+          return;
+        }
+      });
+
+      // 2. Validate visible file upload cards
+      const visibleFileCards = document.querySelectorAll('.file-upload-card');
+      visibleFileCards.forEach(card => {
+        if (!isElementVisible(card)) return;
+        if (card.getAttribute('data-optional') === 'true') return;
+
+        const fieldKey = card.getAttribute('data-field-key');
+        if (!fieldKey) return;
+
+        if (!uploadedFieldKeys.has(fieldKey)) {
+          const titleEl = card.querySelector('.card-title');
+          const title = titleEl ? titleEl.textContent.trim() : fieldKey;
+          missing.push(title);
+        }
+      });
+
+      if (missing.length > 0) {
+        e.preventDefault();
+        const count = missing.length;
+        errorEl.innerHTML = `<strong>${count} item${count > 1 ? 's' : ''} incomplete.</strong> Please complete the following before marking this section done:<br><br>` +
+          missing.map(m => `• ${m}`).join('<br>');
+        errorEl.style.display = 'block';
+        errorEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  });
+</script>
+
+<div class="details-modal-overlay" id="detailsModalOverlay" onclick="if(event.target===this) closeDetailsModal()">
+  <div class="details-modal">
+    <button class="details-modal-close" onclick="closeDetailsModal()" aria-label="Close">&times;</button>
+    <div id="detailsModalContent"></div>
+  </div>
+</div>
+<script>
+  function showSafeguardDetail(btn){
+    var option = btn.closest('.safeguard-option');
+    var body = option.querySelector('.safeguard-option-body');
+    document.getElementById('detailsModalContent').innerHTML = body.innerHTML;
+    document.getElementById('detailsModalOverlay').classList.add('open');
+  }
+  function closeDetailsModal(){
+    document.getElementById('detailsModalOverlay').classList.remove('open');
+  }
+</script>
+
+</body>
+</html>

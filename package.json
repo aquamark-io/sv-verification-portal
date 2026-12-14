@@ -1,0 +1,30 @@
+{
+  "name": "sf-verification-portal",
+  "version": "1.0.0",
+  "description": "Secure Vendor Verification Portal",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "@fontsource/source-serif-4": "^5.1.0",
+    "@sparticuz/chromium": "153.0.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "dotenv": "^16.4.5",
+    "ejs": "^6.0.1",
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.4.0",
+    "puppeteer-core": "25.17.0",
+    "stripe": "16.12.0"
+  },
+  "overrides": {
+    "qs": "^6.16.0"
+  }
+}

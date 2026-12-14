@@ -1,0 +1,58 @@
+<%- include('head', { pageTitle: 'Reviews' }) %>
+<style>
+  .ticks { display:flex; gap:3px; margin-top:6px; }
+  .tick { width:10px; height:10px; border:1px solid var(--navy); }
+  .tick.cleared { background:var(--navy); }
+  .tick.flagged { border-color:var(--alert); background:repeating-linear-gradient(45deg, var(--alert) 0 1.5px, transparent 1.5px 4px); }
+</style>
+<div class="wrap">
+  <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:24px; flex-wrap:wrap;">
+    <div>
+      <h1>Final reviews</h1>
+      <div class="sub" style="margin-top:4px;">Nothing reaches a member until you finalize and send.</div>
+    </div>
+    <form method="POST" action="/admin/run" style="display:flex; gap:8px;">
+      <input type="text" name="member" placeholder="SFC-12345" required style="width:130px;">
+      <button class="btn" type="submit">Start new draft</button>
+    </form>
+  </div>
+  <% if (msg) { %><div class="msg <%= /^(Error|No member)/.test(msg) ? 'err' : '' %>"><%= msg %></div><% } %>
+  <% if (loadError) { %><div class="msg err"><%= loadError %></div><% } %>
+
+  <table class="list">
+    <thead><tr><th>Member</th><th>Cleared</th><th>Review</th><th>Last activity</th><th>Member status</th></tr></thead>
+    <tbody>
+    <% if (!rows.length) { %><tr><td colspan="6" class="sub" style="padding:30px 0;">No reviews yet.</td></tr><% } %>
+    <% rows.forEach(r => {
+         const c = r.current;
+         const err = r.newestError;
+         const label = c.sent_at ? 'Sent' : ({ ready: 'In review', drafting: 'Drafting', finalized: 'Finalized', error: 'Failed' }[c.status] || c.status);
+         const href = `/admin/reviews/${(err || c).id}`;
+    %>
+      <tr class="click" onclick="if(!event.target.closest('a'))location.href='<%= href %>'" style="cursor:pointer;">
+        <td>
+          <a href="<%= href %>" style="font-weight:600; text-decoration:none;"><%= r.member.company_name || c.company_name %></a>
+          <div class="sub"><%= r.member.member_number %></div>
+        </td>
+        <td>
+          <% if (r.items) { %>
+            <div><%= r.cleared %> of <%= total %></div>
+            <div class="ticks"><% r.items.forEach(i => { %><span class="tick <%= i.status %>" title="<%= i.name %>: <%= i.status %>"></span><% }) %></div>
+          <% } else { %><span class="sub">—</span><% } %>
+        </td>
+        <td>
+          <% if (err) { %>
+            <div class="state alert">Failed</div>
+            <div class="sub" style="max-width:320px;"><%= (err.error || '').split('\n')[0].slice(0, 160) %></div>
+          <% } else { %>
+            <div class="state"><%= label %></div>
+          <% } %>
+        </td>
+        <td class="sub"><%= fmtDateTime(r.activity) %></td>
+        <td class="sub" style="text-transform:capitalize;"><%= (r.member.certification_status || '').replace('_', ' ') %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+</body></html>

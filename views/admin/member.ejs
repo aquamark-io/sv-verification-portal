@@ -1,0 +1,112 @@
+<%- include('head', { pageTitle: user.company_name }) %>
+<%
+  const STATE = { open: 'Open', done: 'Done, waiting for you', cleared: 'Cleared', na: 'Not required' };
+  const COLOR = { open: '#B83A33', done: '#8A6500', cleared: '#1F7A44', na: '#8A8A8A' };
+  const closed = !!user.closed_at;
+  const pastDue = !closed && daysToTarget != null && daysToTarget < 0 && !['certified', 'declined', 'under_review'].includes(user.certification_status);
+  const fmtYmd = ymd => ymd ? new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—';
+  const STATUS = { applied: 'In progress', under_review: 'Under review', certified: 'Certified', declined: 'Declined' };
+%>
+<style>
+  .facts { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:18px 24px; padding:20px 0; border-top:1px solid var(--ink); border-bottom:1px solid var(--rule); margin-top:20px; }
+  .facts .v { font-size:15px; margin-top:3px; }
+  .cols { display:grid; grid-template-columns: 1fr 340px; gap:40px; margin-top:32px; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  .req { display:flex; justify-content:space-between; gap:12px; padding:11px 0; border-bottom:1px solid var(--rule-2); text-decoration:none; }
+  .req:hover .n { text-decoration:underline; }
+  .act { background:#fff; border:1px solid var(--rule); padding:18px; margin-bottom:14px; }
+  .act h3 { font-size:14px; font-weight:600; margin-bottom:4px; }
+  .act p { color:var(--ink-2); font-size:13px; margin-bottom:12px; }
+  .act label { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--ink-2); margin-bottom:12px; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.04em; padding:2px 7px; margin-left:8px; vertical-align:middle; }
+</style>
+<div class="wrap">
+  <a href="/admin/members" class="sub">&larr; Members</a>
+  <h1 style="margin-top:8px;"><%= user.company_name %>
+    <% if (closed) { %><span class="tag" style="background:#EEE; color:#555;">CLOSED</span><% } else if (pastDue) { %><span class="tag" style="background:#FBE9E7; color:#B42318;">PAST DUE</span><% } %>
+  </h1>
+  <div class="sub" style="margin-top:4px;"><%= user.member_number %> &middot; <%= user.email %></div>
+  <% if (msg) { %><div class="msg <%= /^Error|failed|couldn/.test(msg) ? 'err' : '' %>" style="margin-top:18px;"><%= msg %></div><% } %>
+
+  <div class="facts">
+    <div><div class="label">Status</div><div class="v"><%= closed ? 'Closed ' + fmtDate(user.closed_at) : (STATUS[user.certification_status] || user.certification_status) %></div></div>
+    <div><div class="label">Member fee</div><div class="v"><%= user.payment_status === 'paid' ? 'Paid' : 'Not paid' %></div></div>
+    <div><div class="label">Enrolled</div><div class="v"><%= fmtDate(user.enrolled_at) %></div></div>
+    <div><div class="label">Target date</div><div class="v"><%= fmtYmd(user.deadline) %></div>
+      <% if (daysToTarget != null && !closed) { %><div class="sub"><%= daysToTarget >= 0 ? daysToTarget + (daysToTarget === 1 ? ' day left' : ' days left') : -daysToTarget + (daysToTarget === -1 ? ' day past' : ' days past') %></div><% } %></div>
+    <div><div class="label">Extension</div><div class="v"><%= user.extension_granted_at ? 'Used' : 'Available' %></div>
+      <% if (user.extension_granted_at) { %><div class="sub"><%= fmtDate(user.extension_granted_at) %><%= user.extension_granted_by ? ' by ' + user.extension_granted_by : '' %></div><% } %></div>
+    <div><div class="label">Check-in emails</div><div class="v"><%= user.checkins_paused ? 'Paused' : 'On' %></div></div>
+  </div>
+
+  <div class="cols">
+    <div>
+      <div class="label">Requirements<%= ownerOnly ? ' (owner-only team)' : '' %></div>
+      <div style="border-top:1px solid var(--ink); margin-top:8px;">
+        <% progress.forEach(p => { %>
+          <a class="req" href="/admin/members/<%= user.id %>/sections/<%= p.key %>">
+            <span class="n"><%= p.name %></span>
+            <span style="color:<%= COLOR[p.state] %>; font-weight:600; font-size:13px;"><%= STATE[p.state] %><%= p.state === 'cleared' && p.cleared_at ? ' ' + fmtDate(p.cleared_at) : '' %></span>
+          </a>
+        <% }) %>
+      </div>
+
+      <div class="label" style="margin-top:32px;">Final reviews</div>
+      <div style="border-top:1px solid var(--ink); margin-top:8px;">
+        <% if (!reviews.length) { %><div class="sub" style="padding:12px 0;">None yet.</div><% } %>
+        <% reviews.forEach(r => { %>
+          <a class="req" href="/admin/reviews/<%= r.id %>"><span class="n">Round <%= r.round %></span>
+            <span class="sub"><%= r.sent_at ? 'Sent ' + fmtDate(r.sent_at) + (r.sent_status ? ' (' + r.sent_status + ')' : '') : ({ ready: 'In review', finalized: 'Finalized', error: 'Failed' }[r.status] || r.status) %></span></a>
+        <% }) %>
+      </div>
+
+      <div class="label" style="margin-top:32px;">Activity</div>
+      <div style="border-top:1px solid var(--ink); margin-top:8px;">
+        <% if (!activity.length) { %><div class="sub" style="padding:12px 0;">No admin actions yet.</div><% } %>
+        <% activity.forEach(a => { %>
+          <div class="req" style="cursor:default;"><span><%= ACTIONS[a.action] || a.action %><% if (a.target_label && a.target_label !== user.company_name) { %> <span class="sub">&middot; <%= a.target_label.replace(user.company_name + ': ', '') %></span><% } %></span>
+            <span class="sub" style="white-space:nowrap;"><%= a.admin_name %>, <%= fmtDateTime(a.created_at) %></span></div>
+        <% }) %>
+      </div>
+    </div>
+
+    <div>
+      <div class="label" style="margin-bottom:8px;">Actions</div>
+      <% if (!emailsOn) { %><p class="sub" style="margin-bottom:12px;">Customer emails are off in Settings, so the member won&rsquo;t be emailed even if you tick the box.</p><% } %>
+
+      <% if (!closed && !user.extension_granted_at) { %>
+        <form class="act" method="POST" action="/admin/members/<%= user.id %>/extend" onsubmit="return confirm('Grant the one 90-day extension? New target date: <%= extendTo %>.')">
+          <h3>Grant extension</h3>
+          <p>One extension per member. New target date: <strong><%= extendTo %></strong> (90 days from <%= daysToTarget != null && daysToTarget > 0 ? 'their current target date' : 'today' %>).</p>
+          <label><input type="checkbox" name="email"> Email the member their new date</label>
+          <button class="btn primary">Grant 90 days</button>
+        </form>
+      <% } %>
+
+      <% if (!closed) { %>
+        <form class="act" method="POST" action="/admin/members/<%= user.id %>/close" onsubmit="return confirm('Close <%= user.company_name.replace(/'/g, '') %>\'s membership and remove their directory listing?')">
+          <h3>Close membership</h3>
+          <p>Ends the membership and removes their listing from the <%= PROGRAM_NAME %> directory. They can rejoin later.</p>
+          <label><input type="checkbox" name="email"> Email the member that it&rsquo;s closed</label>
+          <button class="btn">Close and remove from directory</button>
+        </form>
+      <% } else { %>
+        <form class="act" method="POST" action="/admin/members/<%= user.id %>/reopen" onsubmit="return confirm('Reopen this membership?')">
+          <h3>Reopen membership</h3>
+          <p>For a member who&rsquo;s coming back. Their answers and files are still here. Add them back to the directory by hand if they should be listed.</p>
+          <button class="btn">Reopen</button>
+        </form>
+      <% } %>
+
+      <% if (!closed) { %>
+        <form class="act" method="POST" action="/admin/members/<%= user.id %>/checkins">
+          <h3>Check-in emails</h3>
+          <p><%= user.checkins_paused ? 'Paused: this member is left out of check-in emails.' : 'On: this member gets check-in emails while the daily job runs.' %></p>
+          <input type="hidden" name="paused" value="<%= user.checkins_paused ? 'false' : 'true' %>">
+          <button class="btn"><%= user.checkins_paused ? 'Resume check-ins' : 'Pause check-ins' %></button>
+        </form>
+      <% } %>
+    </div>
+  </div>
+</div>
+</body></html>

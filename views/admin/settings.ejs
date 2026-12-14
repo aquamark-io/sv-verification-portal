@@ -1,0 +1,63 @@
+<%- include('head', { pageTitle: 'Settings' }) %>
+<style>
+  .row { display:flex; justify-content:space-between; align-items:center; gap:24px; padding:18px 0; border-bottom:1px solid var(--rule-2); }
+  .pill { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; }
+  .pill.on { background:#E3F3EA; color:#1F7A44; } .pill.off { background:#FBE9E7; color:#B42318; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr auto; gap:8px; align-items:end; margin-top:14px; }
+  @media (max-width:640px) { .grid { grid-template-columns:1fr; } .row { flex-direction:column; align-items:flex-start; } }
+</style>
+<div class="wrap">
+  <h1>Settings</h1>
+  <p class="sub" style="margin:4px 0 24px;">Changes take effect within 15 seconds and are recorded under Activity.</p>
+  <% if (msg) { %><div class="msg <%= /^Error/.test(msg) ? 'err' : '' %>"><%= msg %></div><% } %>
+
+  <div class="label" style="margin-top:8px;">Switches</div>
+  <div style="border-top:1px solid var(--ink); margin-top:8px;">
+    <% switches.forEach(s => { %>
+      <div class="row">
+        <div>
+          <div style="font-weight:600; font-size:15px;"><%= s.label %> <span class="pill <%= s.on ? 'on' : 'off' %>"><%= s.on ? 'On' : 'Off' %></span></div>
+          <div class="sub" style="margin-top:2px; max-width:560px;"><%= s.help %></div>
+          <% if (s.updated_by) { %><div class="sub" style="margin-top:2px;">Last changed by <%= s.updated_by %><%= s.updated_at ? ', ' + fmtDateTime(s.updated_at) : '' %></div><% } %>
+        </div>
+        <form method="POST" action="/admin/settings/switch" onsubmit="return confirm('Turn <%= s.label.toLowerCase() %> <%= s.on ? 'off' : 'on' %>?')">
+          <input type="hidden" name="key" value="<%= s.key %>"><input type="hidden" name="on" value="<%= s.on ? 'false' : 'true' %>">
+          <button class="btn <%= s.on ? '' : 'primary' %>">Turn <%= s.on ? 'off' : 'on' %></button>
+        </form>
+      </div>
+    <% }) %>
+  </div>
+
+  <div class="label" style="margin-top:40px;">Admins</div>
+  <p class="sub" style="margin-top:4px;">Admins sign in at /admin with a code emailed to them. They can use both the Secure Broker and Secure Funder admin. Disabled admins can&rsquo;t sign in; their names stay on past activity.</p>
+  <table class="list" style="margin-top:10px;">
+    <thead><tr><th>Name</th><th>Email</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody>
+    <% admins.forEach(a => { const owner = a.email === ownerEmail; %>
+      <tr style="<%= a.status === 'disabled' ? 'color:var(--muted);' : '' %>">
+        <td>
+          <form method="POST" action="/admin/settings/admins/<%= a.id %>/rename" style="display:flex; gap:6px;">
+            <input type="text" name="name" value="<%= a.name %>" style="max-width:220px; padding:4px 7px;" aria-label="Name">
+            <button class="btn quiet">Save</button>
+          </form>
+        </td>
+        <td><%= a.email %><% if (owner) { %> <span class="sub">(owner)</span><% } %><% if (a.status === 'disabled') { %> <span class="sub">(disabled)</span><% } %></td>
+        <td class="sub"><%= a.last_login_at ? fmtDateTime(a.last_login_at) : 'Never' %></td>
+        <td style="text-align:right;">
+          <% if (a.status === 'active' && !owner && a.id !== admin.id) { %>
+            <form method="POST" action="/admin/settings/admins/<%= a.id %>/disable" onsubmit="return confirm('Disable <%= a.name %>? They won\'t be able to sign in.')"><button class="btn">Disable</button></form>
+          <% } else if (a.status === 'disabled') { %>
+            <form method="POST" action="/admin/settings/admins/<%= a.id %>/enable"><button class="btn">Re-enable</button></form>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <form method="POST" action="/admin/settings/admins" class="grid">
+    <div><label class="label" for="nn">Name</label><input type="text" id="nn" name="name" required style="margin-top:4px;"></div>
+    <div><label class="label" for="ne">Email</label><input type="text" id="ne" name="email" inputmode="email" required style="margin-top:4px;"></div>
+    <button class="btn primary">Add admin</button>
+  </form>
+</div>
+</body></html>

@@ -1,0 +1,86 @@
+<%- include('partials/head', { pageTitle: 'Renewal' }) %>
+<%
+  const year = user.renewal_cycle_date ? String(user.renewal_cycle_date).slice(0, 4) : '';
+  const r = user.renewal_response;
+  const chosen = { no_changes: 'No changes', changes: 'Changes were made', cancel: 'Cancel my membership' }[r];
+  const autoBilled = !!user.stripe_subscription_id;
+%>
+<style>
+  .rn-card { background: #fff; border: 1px solid var(--rule, #D9DEE5); padding: 24px; max-width: 720px; margin-bottom: 20px; }
+  .rn-opt { border: 1px solid var(--rule, #D9DEE5); padding: 18px 20px; margin-bottom: 14px; background: #fff; }
+  .rn-opt h2 { font-size: 19px; margin: 0 0 6px; }
+  .rn-opt p { margin: 0 0 14px; font-size: 14.5px; color: var(--text-muted); line-height: 1.6; }
+  .rn-areas label { display: flex; gap: 10px; align-items: center; font-size: 14.5px; padding: 4px 0; cursor: pointer; }
+  .rn-done { font-size: 15px; }
+  .rn-done strong { color: var(--ink, #0E1B2E); }
+  details.rn-opt > summary { list-style: none; cursor: pointer; }
+  details.rn-opt > summary::-webkit-details-marker { display: none; }
+  details.rn-opt > summary h2::after { content: ' \203A'; color: var(--text-muted); }
+</style>
+<div class="layout">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+    <div class="page-header">
+      <h1><%= open ? `Your ${year} renewal` : 'Renewal' %></h1>
+      <p><%= open ? `Your membership renews on ${date}.` : (nextDate ? `Your next renewal is on ${nextDate}. You'll get an email 30 days before.` : 'You’ll get an email 30 days before your renewal.') %></p>
+    </div>
+
+    <% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
+    <% if (saved) { %><div class="alert alert-success">Thank you, we&rsquo;ve got your answer.</div><% } %>
+
+    <% if (open) { %>
+      <div class="rn-card">
+        <% if (autoBilled) { %>
+          <p style="margin:0;">Your membership renews automatically on <strong><%= date %></strong> using your payment method on file.</p>
+        <% } else { %>
+          <p style="margin:0;">To renew, choose a payment option on the <a href="/portal/payment">Member Fee</a> page by <strong><%= date %></strong>. You won&rsquo;t be charged before your renewal date, and it renews automatically after that.</p>
+        <% } %>
+        <% if (chosen) { %>
+          <p class="rn-done" style="margin:14px 0 0;">Your answer: <strong><%= chosen %></strong><%= r === 'changes' && user.renewal_details ? ' (' + areas.filter(a => (user.renewal_details.areas || []).includes(a.key)).map(a => a.name).join(', ') + ')' : '' %>. You can change it until your renewal date.</p>
+        <% } else { %>
+          <p style="margin:14px 0 0; color:var(--text-muted);">Have your processes or systems changed since your last review? If we don&rsquo;t hear from you, we&rsquo;ll treat it as no changes.</p>
+        <% } %>
+      </div>
+
+      <form class="rn-opt" method="POST" action="/portal/renewal">
+        <input type="hidden" name="action" value="no_changes">
+        <h2>No changes</h2>
+        <p>Nothing else to do. You&rsquo;ll receive your <%= year %> digital badge when your membership renews.</p>
+        <button type="submit" class="btn btn-primary">Confirm no changes</button>
+      </form>
+
+      <details class="rn-opt" <%= r === 'changes' ? 'open' : '' %>>
+        <summary><h2>Changes were made</h2></summary>
+        <form method="POST" action="/portal/renewal" style="margin-top:8px;">
+          <input type="hidden" name="action" value="changes">
+          <p>Tell us what changed. The areas you pick reopen in your portal so you can update your answers and upload proof of the new safeguards.</p>
+          <div class="form-group rn-areas">
+            <label class="form-label" style="margin-bottom:4px;">What changed?</label>
+            <% areas.forEach(a => { %>
+              <label><input type="checkbox" name="areas" value="<%= a.key %>" <%= r === 'changes' && user.renewal_details && (user.renewal_details.areas || []).includes(a.key) ? 'checked' : '' %>> <%= a.name %></label>
+            <% }) %>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rn-desc">Briefly describe the changes <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+            <textarea class="form-textarea" id="rn-desc" name="description" maxlength="3000"><%= r === 'changes' && user.renewal_details ? user.renewal_details.description || '' : '' %></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Report changes</button>
+        </form>
+      </details>
+
+      <details class="rn-opt" <%= r === 'cancel' ? 'open' : '' %>>
+        <summary><h2>Cancel my membership</h2></summary>
+        <form method="POST" action="/portal/renewal" style="margin-top:8px;">
+          <input type="hidden" name="action" value="cancel">
+          <p>Your membership ends on <%= date %> and your directory listing is removed.<% if (user.payment_plan === 'monthly') { %> Any remaining payments for your current year are still due.<% } else if (autoBilled) { %> You won&rsquo;t be charged again.<% } %></p>
+          <div class="form-group rn-areas">
+            <label><input type="checkbox" name="confirm"> I understand and want to cancel at my renewal date.</label>
+          </div>
+          <button type="submit" class="btn btn-secondary">Cancel at renewal</button>
+        </form>
+      </details>
+    <% } %>
+  </main>
+</div>
+</body>
+</html>

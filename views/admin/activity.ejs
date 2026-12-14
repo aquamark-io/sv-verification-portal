@@ -1,0 +1,26 @@
+<%- include('head', { pageTitle: 'Activity' }) %>
+<div class="wrap">
+  <h1>Activity</h1>
+  <p class="sub" style="margin:4px 0 18px;">Every admin action, newest first (latest 300). Entries can&rsquo;t be changed or deleted.</p>
+  <form method="GET" action="/admin/activity" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+    <select name="admin"><option value="">All admins</option><% admins.forEach(a => { %><option value="<%= a.id %>" <%= filters.admin === a.id ? 'selected' : '' %>><%= a.name %></option><% }) %></select>
+    <select name="action"><option value="">All actions</option><% Object.entries(ACTIONS).forEach(([k, v]) => { %><option value="<%= k %>" <%= filters.action === k ? 'selected' : '' %>><%= v %></option><% }) %></select>
+    <button class="btn">Filter</button>
+    <% if (filters.admin || filters.action || filters.target) { %><a class="btn quiet" href="/admin/activity">Clear</a><% } %>
+  </form>
+  <table class="list">
+    <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>About</th></tr></thead>
+    <tbody>
+    <% if (!rows.length) { %><tr><td colspan="4" class="sub" style="padding:24px 0;">Nothing yet.</td></tr><% } %>
+    <% rows.forEach(r => { const d = r.detail || {}; const extra = Object.entries(d).filter(([k, v]) => v !== '' && v != null).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '); %>
+      <tr>
+        <td class="sub" style="white-space:nowrap;"><%= fmtDateTime(r.created_at) %></td>
+        <td><%= r.admin_name %></td>
+        <td><%= ACTIONS[r.action] || r.action %></td>
+        <td><%= r.target_label || '' %><% if (extra) { %><div class="sub"><%= extra %></div><% } %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+</body></html>

@@ -1,0 +1,26 @@
+<%#
+  Top bar for every member page (this file used to be the sidebar; the name is kept so every page still includes it).
+  Pinned to the top. On phones the links fold into a hamburger menu. Same file in both portals.
+%>
+<header class="ph">
+  <div class="ph-in">
+    <a class="ph-brand" href="/portal"><%= requirements.NAME %> <span>Member Portal</span></a>
+    <button class="ph-menu" type="button" aria-expanded="false" aria-controls="ph-nav" aria-label="Open menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <nav class="ph-nav" id="ph-nav" aria-label="Portal">
+      <a href="/portal" class="<%= activeTab === 'dashboard' || (typeof requirements.byKey[activeTab] !== 'undefined') ? 'active' : '' %>">Dashboard</a>
+      <a href="/portal/uploads" class="<%= activeTab === 'uploads' ? 'active' : '' %>">Uploads</a>
+      <a href="/portal/resources" class="<%= activeTab === 'resources' ? 'active' : '' %>">Resources</a>
+      <% if (typeof renewalOpen !== 'undefined' && renewalOpen) { %><a href="/portal/renewal" class="<%= activeTab === 'renewal' ? 'active' : '' %>">Renewal</a><% } %>
+      <a href="https://calendly.com/christina-aquamark/" target="_blank" rel="noopener">Book a Call</a>
+      <a href="/logout">Sign Out</a>
+    </nav>
+  </div>
+</header>
+<script>
+  (function () {
+    var b = document.querySelector('.ph-menu'), n = document.getElementById('ph-nav');
+    var BARS = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', X = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    if (!b || !n) return;
+    b.addEventListener('click', function () { var open = n.classList.toggle('open'); b.setAttribute('aria-expanded', String(open)); b.innerHTML = open ? X : BARS; b.setAttribute('aria-label', open ? 'Close menu' : 'Open menu'); });
+  })();
+</script>

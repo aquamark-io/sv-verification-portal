@@ -1,0 +1,17 @@
+<%#
+  Resources for members. Same file in both portals.
+%>
+<%- include('partials/head', { pageTitle: 'Resources' }) %>
+<div class="layout">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+    <h1 class="d-title">Resources</h1>
+    <p class="d-lead">Help with the requirements and your business.</p>
+    <ul class="rlist">
+      <li><a class="rl-name" href="https://www.aquamark.io" target="_blank" rel="noopener">Document watermarking &rarr;</a><span class="rl-desc">Watermarking is optional. If you choose it as a safeguard for Document and Data Protection, you can use Aquamark or any other tool.</span></li>
+      <li><a class="rl-name" href="mailto:info@aquamark.io?subject=<%= encodeURIComponent('Capital introduction — Member ' + user.member_number) %>">Capital introductions &rarr;</a><span class="rl-desc">We can introduce you to capital providers in the industry who support the program&rsquo;s mission.</span></li>
+    </ul>
+  </main>
+</div>
+</body>
+</html>

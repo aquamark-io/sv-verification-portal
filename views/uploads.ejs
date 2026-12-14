@@ -1,0 +1,50 @@
+<%- include('partials/head', { pageTitle: 'All Uploads' }) %>
+<div class="layout">
+  <%- include('partials/sidebar') %>
+
+  <main class="main">
+    <div class="page-header">
+      <h1>All Uploads</h1>
+      <p>All files and links submitted across verification sections.</p>
+    </div>
+
+    <!-- Upload Form -->
+    <div class="card">
+      <% if (uploads.length === 0) { %>
+        <p style="font-size:13px; color:var(--text-muted); text-align:center; padding:20px 0;">No uploads yet.</p>
+      <% } else { %>
+        <% uploads.forEach(u => { %>
+          <div class="upload-row" style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border-light);">
+            <div class="upload-info">
+              <div class="file-name" style="font-size:13px; font-weight:600;">
+                <% if (u.link_url && !u.file_path) { %>
+                  🔗 <a href="<%= u.link_url %>" target="_blank" style="color:#111111;"><%= u.link_url %></a>
+                <% } else { %>
+                  📄 <%= u.file_name %>
+                <% } %>
+              </div>
+              <div class="file-meta" style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">
+                <% if (u.section_key === 'final_review') { %><%= u.field_key === 'certification_badge' ? 'Certification Badge' : u.field_key === 'media_kit' ? 'Media Kit' : 'Final Review Summary' %><% } else { %>
+                <% if (requirements.NAMES[u.section_key]) { %><%= requirements.NAMES[u.section_key] %><% } else { %><span style="text-transform:capitalize;"><%= u.section_key.replace(/_/g, ' ') %></span><% } %>
+                · <%= u.field_key.replace(/_/g, ' ') %><% } %>
+                <% if (u.file_size) { %> · <%= (u.file_size / 1024).toFixed(0) %> KB<% } %>
+                · <%= new Date(u.uploaded_at).toLocaleDateString('en-US', { month:'short', day:'numeric', timeZone:'America/Los_Angeles' }) %>
+              </div>
+            </div>
+            <div class="upload-actions" style="display:flex; gap:8px; align-items:center;">
+              <% if (u.file_path) { %>
+                <a href="/portal/uploads/download/<%= u.id %>" class="btn btn-secondary" style="font-size:12px; padding:5px 10px;">Download</a>
+              <% } %>
+              <% if (u.section_key !== 'final_review') { %>
+              <form action="/portal/uploads/delete/<%= u.id %>" method="POST" style="margin:0;" onsubmit="return confirm('Delete this file?')">
+                <button type="submit" style="font-size:12px; padding:5px 10px; background:none; border:1px solid #fecaca; color:#dc2626; border-radius:4px; cursor:pointer;">Delete</button>
+              </form>
+              <% } %>
+            </div>
+          </div>
+        <% }); %>
+      <% } %>
+    </div>
+  </main>
+</div>
+</body></html>

@@ -1,0 +1,40 @@
+<%- include('partials/head', { pageTitle: r.title }) %>
+<div class="layout">
+  <%- include('partials/sidebar') %>
+
+  <main class="main">
+    <div class="page-header">
+      <h1><%= r.title %></h1>
+      <p><%= r.intro %></p>
+    </div>
+
+    <% if (sent) { %>
+      <div class="alert alert-success"><%= r.done %></div>
+    <% } else { %>
+      <% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
+      <div class="card" style="max-width:560px;">
+        <% if (kind === 'extension' && deadline) { %>
+          <p class="card-subtitle" style="margin-bottom:22px;">Your current deadline is <strong><%= deadline %></strong>.</p>
+        <% } %>
+        <form method="POST" action="/portal/requests/<%= kind %>">
+          <% r.questions.forEach(q => { %>
+            <div class="form-group">
+              <label class="form-label" for="rq-<%= q.key %>"><%= q.label %><% if (q.optional) { %> <span style="font-weight:400;color:var(--text-muted);">(optional)</span><% } %></label>
+              <% if (q.type === 'select') { %>
+                <select class="form-select" id="rq-<%= q.key %>" name="<%= q.key %>" <%= q.required ? 'required' : '' %>>
+                  <option value="">Select&hellip;</option>
+                  <% q.options.forEach(o => { %><option value="<%= o %>" <%= values[q.key] === o ? 'selected' : '' %>><%= o %></option><% }) %>
+                </select>
+              <% } else { %>
+                <textarea class="form-textarea" id="rq-<%= q.key %>" name="<%= q.key %>" maxlength="2000" placeholder="<%= q.placeholder || '' %>"><%= values[q.key] || '' %></textarea>
+              <% } %>
+            </div>
+          <% }) %>
+          <button type="submit" class="btn btn-primary" style="margin-top:8px;"><%= r.button %></button>
+        </form>
+      </div>
+    <% } %>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<%- include('partials/head', { pageTitle: 'Member Fee' }) %>
+<%
+  const T = billing.TIERS, tierKeys = Object.keys(T), multiTier = tierKeys.length > 1;
+  const paid = user.payment_status === 'paid';
+  const plan = user.payment_plan;
+  // Paid once by link and their renewal is open: show the renewal payment options (they stay marked paid).
+  const renewalDue = paid && !user.stripe_subscription_id && user.renewal_cycle_date && user.renewal_processed_for !== user.renewal_cycle_date;
+  const renewalDate = renewalDue ? new Date(String(user.renewal_cycle_date) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '';
+  const fmtDay = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+%>
+<style>
+  .fee-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 8px; }
+  .fee-plan { background: #fff; border: 1px solid var(--rule, #D9DEE5); padding: 24px; display: flex; flex-direction: column; }
+  .fee-plan h2 { font-size: 22px; margin: 0 0 4px; }
+  .fee-plan .fee-sub { font-size: 14px; color: var(--text-muted); margin: 0 0 18px; }
+  .fee-plan .fee-big { font-size: 28px; font-weight: 700; color: var(--ink, #0E1B2E); margin: 0 0 18px; }
+  .fee-plan .fee-big small { font-size: 14px; font-weight: 500; color: var(--text-muted); }
+  .fee-plan .form-group { margin-bottom: 16px; }
+  .fee-plan .btn { margin-top: auto; width: 100%; }
+  .tier-opt { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; font-size: 14.5px; cursor: pointer; }
+  .tier-opt input { margin: 0; }
+  .fee-note { font-size: 13.5px; color: var(--text-muted); margin-top: 16px; line-height: 1.6; }
+  .fee-status { background: #fff; border: 1px solid var(--rule, #D9DEE5); padding: 22px 24px; max-width: 640px; }
+  .fee-status dl { display: grid; grid-template-columns: 140px 1fr; gap: 8px 16px; margin: 14px 0 0; font-size: 14.5px; }
+  .fee-status dt { color: var(--text-muted); }
+  .fee-status dd { margin: 0; color: var(--ink, #0E1B2E); }
+  @media (max-width: 860px) { .fee-plans { grid-template-columns: 1fr; } }
+</style>
+<div class="layout">
+  <%- include('partials/sidebar') %>
+
+  <main class="main">
+    <div class="page-header">
+      <h1>Member Fee</h1>
+      <p style="font-size:15px;">Membership supports program administration, independent evidence review, member support, ongoing program development, event sponsorships, and maintenance of the public directory.</p>
+    </div>
+
+    <% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
+    <% if (justPaid && !paid) { %><div class="alert alert-success">Thank you! Your payment went through. It can take a minute to show as paid; refresh this page if it hasn&rsquo;t updated.</div><% } %>
+
+    <% if (paid && !(renewalDue && billingOn)) { %>
+      <div class="fee-status">
+        <div style="font-size:18px; font-weight:700; color:var(--ink, #0E1B2E);">&#10003; Your member fee is paid</div>
+        <% if (plan && T[user.fee_tier]) { %>
+          <dl>
+            <dt>Plan</dt><dd><%= billing.planText(plan, user.fee_tier, user.installments) %></dd>
+            <dt>Started</dt><dd><%= fmtDay(user.plan_started_at) %></dd>
+            <dt>Renews</dt><dd><%= fmtDay(user.plan_year_ends_at) %></dd>
+          </dl>
+          <% if (billingOn && user.stripe_customer_id) { %>
+            <a href="/portal/payment/manage" class="btn btn-secondary" style="margin-top:20px;">Update card or view invoices</a>
+          <% } %>
+        <% } else { %>
+          <p style="margin:8px 0 0; font-size:14.5px; color:var(--text-muted);">Thank you. Questions about billing? Use Schedule a Call or reply to any of our emails.</p>
+        <% } %>
+      </div>
+
+    <% } else if (billingOn) { %>
+      <% if (renewalDue) { %>
+        <div class="fee-status" style="margin-bottom:20px;">
+          <div style="font-size:18px; font-weight:700; color:var(--ink, #0E1B2E);">Your <%= String(user.renewal_cycle_date).slice(0, 4) %> renewal is due on <%= renewalDate %></div>
+          <p style="margin:8px 0 0; font-size:14.5px; color:var(--text-muted);">Choose how you&rsquo;d like to pay. You won&rsquo;t be charged before <%= renewalDate %>, and it renews automatically each year after that.</p>
+        </div>
+      <% } %>
+      <div class="fee-plans">
+        <form class="fee-plan" method="POST" action="/portal/payment/checkout">
+          <input type="hidden" name="plan" value="annual">
+          <h2>Pay in full</h2>
+          <p class="fee-sub">Renews automatically each year.</p>
+          <% if (multiTier) { %>
+            <div class="form-group">
+              <% tierKeys.forEach((k, i) => { %>
+                <label class="tier-opt"><input type="radio" name="tier" value="<%= k %>" <%= i === 0 ? 'checked' : '' %>> <span><strong><%= billing.fmt(T[k].annual) %>/year</strong> &middot; <%= T[k].label %></span></label>
+              <% }) %>
+            </div>
+          <% } else { %>
+            <input type="hidden" name="tier" value="<%= tierKeys[0] %>">
+            <p class="fee-big"><%= billing.fmt(T[tierKeys[0]].annual) %> <small>/ year</small></p>
+          <% } %>
+          <button type="submit" class="btn btn-primary">Pay now</button>
+        </form>
+
+        <form class="fee-plan" method="POST" action="/portal/payment/checkout" id="monthlyForm">
+          <input type="hidden" name="plan" value="monthly">
+          <h2>Pay monthly</h2>
+          <p class="fee-sub">Split the annual fee into equal monthly payments. No added cost.</p>
+          <% if (multiTier) { %>
+            <div class="form-group">
+              <% tierKeys.forEach((k, i) => { %>
+                <label class="tier-opt"><input type="radio" name="tier" value="<%= k %>" <%= i === 0 ? 'checked' : '' %>> <span><strong><%= billing.fmt(T[k].annual) %>/year</strong> &middot; <%= T[k].label %></span></label>
+              <% }) %>
+            </div>
+          <% } else { %>
+            <input type="hidden" name="tier" value="<%= tierKeys[0] %>">
+          <% } %>
+          <div class="form-group">
+            <label class="form-label" for="installments">Number of payments</label>
+            <select class="form-select" id="installments" name="installments">
+              <% billing.INSTALLMENTS.forEach(n => { %><option value="<%= n %>" <%= n === 12 ? 'selected' : '' %>><%= n %> payments of <%= billing.fmt(Math.round(T[tierKeys[0]].annual / n)) %></option><% }) %>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary">Set up monthly payments</button>
+        </form>
+      </div>
+      <script>
+        (function () {
+          // Each option shows the monthly amount for the size chosen above.
+          var f = document.getElementById('monthlyForm');
+          var fees = <%- JSON.stringify(Object.fromEntries(tierKeys.map(k => [k, T[k].annual]))) %>;
+          function money(c) { return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }); }
+          function show() {
+            var t = (f.querySelector('input[name=tier]:checked') || f.querySelector('input[name=tier]')).value;
+            Array.prototype.forEach.call(f.installments.options, function (o) { var n = Number(o.value); o.textContent = n + ' payments of ' + money(Math.round(fees[t] / n)); });
+          }
+          f.addEventListener('change', show); show();
+        })();
+      </script>
+
+    <% } else { %>
+      <%# Stripe isn't configured yet (no STRIPE_SECRET_KEY): the previous payment links. %>
+      <div class="fee-status">
+        <% (stripeLinks || []).forEach(l => { %>
+          <p style="margin:0 0 12px;"><strong><%= l.label %></strong> &middot; <%= l.amount %> &nbsp; <a href="<%= l.url %>" target="_blank" class="btn btn-primary" style="margin-left:8px;">Pay now</a></p>
+        <% }) %>
+        <p class="fee-note">Want to pay monthly? <a href="/portal/requests/monthly-payments">Request monthly payments</a>.</p>
+      </div>
+    <% } %>
+  </main>
+</div>
+</body>
+</html>

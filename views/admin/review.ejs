@@ -1,0 +1,213 @@
+<%
+  const f = review.findings || null;
+  const sent = !!review.sent_at;
+  const LABEL = { cleared: 'Cleared', pending: 'Pending', flagged: 'Flagged' };
+  const STATE = sent ? 'Sent' : ({ ready: 'In review', drafting: 'Drafting', finalized: 'Finalized', error: 'Failed' }[review.status] || review.status);
+  const open = f ? Object.values(f.items).filter(it => it && it.status !== 'cleared').length : 0;
+  const total = sections.reduce((n, s) => n + s.items.length, 0);
+  const willBe = open ? 'applied' : 'certified';
+  const kb = n => n ? (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB') : '';
+  const dis = locked ? 'disabled' : '';
+%>
+<%- include('head', { pageTitle: user.company_name }) %>
+
+<style>
+  .bar { position:sticky; top:0; z-index:10; background:var(--bg); padding:12px 0; margin:20px 0 8px; border-bottom:1px solid var(--ink); display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .bar .spacer { flex:1; }
+  .item { border-bottom:1px solid var(--rule); }
+  .item > summary { list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:16px 0; }
+  .item > summary::-webkit-details-marker { display:none; }
+  .item > summary:focus, details.more > summary:focus { outline:none; }
+  .item > summary:focus-visible, details.more > summary:focus-visible { outline:1px dotted var(--muted); outline-offset:2px; }
+  .item > summary .name { font-size:16px; font-weight:600; }
+  .item > summary .name::before { content:'+'; display:inline-block; width:18px; color:var(--muted); font-weight:400; }
+  .item[open] > summary .name::before { content:'–'; }
+  .item .body { padding:0 0 22px 18px; }
+  .row { display:grid; grid-template-columns: 150px minmax(0, 1fr); gap:4px 16px; align-items:start; margin-top:10px; }
+  .row > .label { padding-top:8px; }
+  .txt { border:1px solid transparent; background:transparent; padding:6px 8px; margin-left:-9px; resize:none; overflow:hidden; line-height:1.55; width:calc(100% + 9px); }
+  .txt:hover:not(:disabled) { border-color:var(--rule-2); }
+  .txt:focus { outline:none; border-color:var(--rule); background:#fff; }
+  .txt:disabled { color:var(--ink); }
+  .txt::placeholder { color:#b0b0ab; }
+  .files a { text-decoration:none; border-bottom:1px solid var(--rule); }
+  .files a:hover { border-color:var(--ink); }
+  .files div { padding:5px 0; }
+  .note-cut { color:var(--alert); }
+  .item > summary .state.is-pending { color:var(--alert); font-weight:600; }
+  details.more > summary { list-style:none; cursor:pointer; color:var(--muted); font-size:13px; display:inline-block; }
+  details.more > summary::-webkit-details-marker { display:none; }
+  details.more > summary:hover { color:var(--ink); }
+  details.more[open] > summary { color:var(--ink); }
+  .body details.more[open] { flex-basis:100%; order:1; }
+  .private { margin-top:8px; padding:12px 16px; border-left:2px solid var(--rule); font-size:13px; color:var(--ink-2); }
+  .private .label { margin-top:10px; } .private .label:first-child { margin-top:0; }
+  .private ul { padding-left:16px; }
+</style>
+<div class="wrap">
+  <div class="sub"><a href="/admin" style="text-decoration:none;">&larr; All reviews</a></div>
+  <h1 style="margin-top:10px;"><%= user.company_name %></h1>
+  <div class="sub" style="margin-top:4px;">
+    <%= user.member_number %> &middot; <%= STATE %><% if (f) { %> &middot; <%= total - open %> of <%= total %> cleared<% } %> &middot; Drafted <%= fmtDateTime(review.created_at) %>
+    <% if (sent) { %><br>Sent <%= fmtDateTime(review.sent_at) %> to <%= user.email %>. Member set to <%= review.sent_status %>.<% } %>
+  </div>
+
+  <% if (msg) { %><div class="msg <%= /^(Error|Send failed)|failed/.test(msg) ? 'err' : '' %>" style="margin-top:20px;"><%= msg %></div><% } %>
+  <% if (review.error) { %><div class="msg err" style="margin-top:20px;"><%= f ? '' : 'This review round failed.' %> <%= review.error.split('\n')[0] %></div><% } %>
+
+  <% if (!f) { %>
+    <form method="POST" action="/admin/reviews/<%= review.id %>/delete" style="margin-top:24px;" onsubmit="return confirm('Delete this draft?')">
+      <button class="btn">Delete</button>
+    </form>
+  <% } else { %>
+
+  <div class="bar">
+    <% if (!locked) { %>
+      <button class="btn primary" form="ed" name="action" value="save">Save</button>
+      <button class="btn" form="ed" name="action" value="preview" formtarget="_blank">Preview PDF</button>
+      <span class="spacer"></span>
+      <form method="POST" action="/admin/reviews/<%= review.id %>/delete" onsubmit="return confirm('Delete this draft? This can\'t be undone.')"><button class="btn quiet">Delete</button></form>
+      <button class="btn" form="ed" name="action" value="finalize" onclick="return confirm('Finalize? This saves your edits, locks this review, and creates the final PDF. Nothing goes to the member until you Send.')">Finalize</button>
+    <% } else { %>
+      <a class="btn" href="/admin/reviews/<%= review.id %>/final.pdf" target="_blank">Final PDF</a>
+      <span class="spacer"></span>
+      <% if (sent) { %>
+        <form method="POST" action="/admin/reviews/<%= review.id %>/refresh" onsubmit="return confirm('Rebuild the sent report with the current template and replace the member\'s copy under All Uploads? Findings, review date, and status stay the same. No email is sent.')"><button class="btn quiet">Refresh sent PDF</button></form>
+        <form method="POST" action="/admin/reviews/<%= review.id %>/email" onsubmit="return confirm('Email <%= user.email %> again?')"><button class="btn quiet">Email member again</button></form>
+      <% } %>
+      <% if (!sent) { %>
+        <form method="POST" action="/admin/reviews/<%= review.id %>/reopen"><button class="btn quiet">Reopen</button></form>
+        <form method="POST" action="/admin/reviews/<%= review.id %>/send" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Sending…';">
+          <button class="btn primary" onclick="return confirm('Send to <%= user.email %>?\n\n<%= willBe === 'certified' ? 'Sets them to CERTIFIED, publishes the final report and badge under All Uploads, updates the public directory, and sends the congratulations email.' : 'Publishes the final report under All Uploads, emails the member, and sets them to APPLIED so they can resubmit.' %>')">Send to member</button>
+        </form>
+      <% } %>
+    <% } %>
+  </div>
+
+  <form id="ed" method="POST" action="/admin/reviews/<%= review.id %>">
+    <% sections.forEach(sec => { sec.items.forEach(def => {
+         const it = f.items[def.key] || {};
+         const st = LABEL[it.status] ? it.status : 'pending';
+         const files = filesByItem[def.key] || [];
+         const isPay = def.key === 'payment';
+         const n = `items[${def.key}]`;
+         const notes = (it.reviewer_notes || []).length + (it.screenshare_prompts || []).length;
+    %>
+      <details class="item">
+        <summary>
+          <span class="name"><%= def.name %></span>
+          <span class="state <%= st === 'pending' ? 'is-pending' : '' %>" data-state="<%= def.key %>"><%= LABEL[st] %><%= it.carried_from_round ? ' earlier' : '' %></span>
+        </summary>
+        <div class="body">
+          <div class="row">
+            <span class="label">Status</span>
+            <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+              <select name="<%= n %>[status]" data-key="<%= def.key %>" <%= dis %>>
+                <% ['cleared', 'pending', 'flagged'].forEach(s => { %><option value="<%= s %>" <%= s === st ? 'selected' : '' %>><%= LABEL[s] %></option><% }) %>
+              </select>
+              <% if (isPay) { %><span class="sub">Portal shows <%= user.payment_status %></span><% } %>
+            </div>
+          </div>
+          <div class="row"><span class="label">Evidence reviewed</span><textarea class="txt" name="<%= n %>[evidence]" rows="1" <%= dis %>><%= it.evidence || '' %></textarea></div>
+          <div class="row"><span class="label">Result</span><textarea class="txt" name="<%= n %>[result]" rows="1" <%= dis %>><%= it.result || '' %></textarea></div>
+          <% if (def.key !== 'registration') { %>
+            <div class="row"><span class="label">Next step</span><textarea class="txt" name="<%= n %>[next_step]" rows="1" placeholder="None" <%= dis %>><%= it.next_step || '' %></textarea></div>
+          <% } %>
+          <% if (def.key === 'registration') { %>
+            <div class="row"><span class="label">Check</span><div style="padding-top:6px;">State registry for <%= (f.member && f.member.legal_name) || user.company_name %><%= f.member && f.member.state ? ` (${f.member.state})` : '' %>.</div></div>
+          <% } else if (!isPay) { %>
+            <div class="row"><span class="label">Files</span>
+              <div class="files" style="padding-top:3px;">
+                <% if (!files.length) { %><div class="sub">None uploaded</div><% } %>
+                <% files.forEach(u => { %>
+                  <div>
+                    <a href="/admin/files/<%= u.id %>" target="_blank" rel="noopener"><%= u.file_name || u.link_url %></a>
+                    <span class="sub">&nbsp;<%= fmtDateTime(u.uploaded_at) %></span>
+                  </div>
+                <% }) %>
+              </div>
+            </div>
+          <% } %>
+          <% if (!isPay) { %>
+            <div class="row"><span></span>
+              <div style="display:flex; gap:24px; flex-wrap:wrap;">
+                <% if (notes) { %>
+                  <details class="more"><summary>Earlier notes</summary>
+                    <div class="private">
+                      <% if ((it.reviewer_notes || []).length) { %><div class="label">Reviewer notes</div><ul><% it.reviewer_notes.forEach(x => { %><li><%= x %></li><% }) %></ul><% } %>
+                      <% if ((it.screenshare_prompts || []).length) { %><div class="label">Screenshare prompts</div><ul><% it.screenshare_prompts.forEach(x => { %><li><%= x %></li><% }) %></ul><% } %>
+                    </div>
+                  </details>
+                <% } %>
+                <% if (!locked || it.my_note) { %>
+                  <details class="more" <%= it.my_note ? 'open' : '' %>><summary>Internal note</summary>
+                    <textarea class="txt" name="<%= n %>[my_note]" rows="1" placeholder="Not shown to the member. e.g. Registry checked: entity ID 204802." style="margin-top:6px;" <%= dis %>><%= it.my_note || '' %></textarea>
+                  </details>
+                <% } %>
+              </div>
+            </div>
+          <% } %>
+        </div>
+      </details>
+    <% }) }) %>
+
+    <div style="margin-top:28px; display:flex; flex-direction:column; gap:14px;">
+      <% if (!locked || review.reviewer_notes) { %>
+        <details class="more" <%= review.reviewer_notes ? 'open' : '' %>><summary>General internal note</summary>
+          <textarea class="txt" name="reviewer_notes" rows="1" placeholder="Not shown to the member." style="margin-top:6px;" <%= dis %>><%= review.reviewer_notes || '' %></textarea>
+        </details>
+      <% } %>
+    </div>
+  </form>
+  <% } %>
+
+  <% if (history.length) { %>
+    <details class="more" style="margin-top:32px;"><summary>Other drafts for this member (<%= history.length %>)</summary>
+      <div style="margin-top:8px; border-top:1px solid var(--rule);">
+        <% history.forEach(h => { const hs = h.sent_at ? 'Sent' : ({ ready: 'In review', drafting: 'Drafting', finalized: 'Finalized', error: 'Failed' }[h.status] || h.status); %>
+          <a href="/admin/reviews/<%= h.id %>" style="display:flex; gap:24px; padding:8px 0; border-bottom:1px solid var(--rule-2); text-decoration:none;">
+            <span style="min-width:150px;"><%= fmtDateTime(h.created_at) %></span>
+            <span class="state <%= h.status === 'error' ? 'alert' : '' %>"><%= hs %></span>
+          </a>
+        <% }) %>
+      </div>
+    </details>
+  <% } %>
+</div>
+<script>
+  (function () {
+    var fit = function (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+    var all = document.querySelectorAll('textarea.txt');
+    all.forEach(fit);
+    document.addEventListener('input', function (e) { if (e.target.matches && e.target.matches('textarea.txt')) fit(e.target); });
+    document.querySelectorAll('details').forEach(function (d) {
+      d.addEventListener('toggle', function () { d.querySelectorAll('textarea.txt').forEach(fit); });
+    });
+    // Items start closed and only one is open at a time. Edits in a closed item are kept and saved as usual.
+    var items = document.querySelectorAll('details.item');
+    items.forEach(function (d) {
+      d.addEventListener('toggle', function () {
+        if (!d.open) return;
+        items.forEach(function (o) { if (o !== d && o.open) o.open = false; });
+        // Closing an item above shifts the page; keep the opened item's title in view.
+        var top = d.getBoundingClientRect().top;
+        if (top < 0) d.scrollIntoView({ block: 'start' });
+      });
+    });
+    var LABEL = { cleared: 'Cleared', pending: 'Pending', flagged: 'Flagged' };
+    document.querySelectorAll('select[data-key]').forEach(function (s) {
+      s.addEventListener('change', function () {
+        var el = document.querySelector('[data-state="' + s.dataset.key + '"]');
+        if (el) { el.textContent = LABEL[s.value]; el.classList.toggle('is-pending', s.value === 'pending'); }
+      });
+    });
+    var form = document.getElementById('ed');
+    if (!form) return;
+    var dirty = false;
+    form.addEventListener('input', function () { dirty = true; });
+    form.addEventListener('change', function () { dirty = true; });
+    form.addEventListener('submit', function () { dirty = false; });
+    window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  })();
+</script>
+</body></html>

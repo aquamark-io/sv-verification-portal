@@ -1,0 +1,246 @@
+<%#
+  Member dashboard: the certification checklist. Same file in both portals.
+  One row per requirement (lib/requirements.js); clicking a row opens its form in place, one at a time.
+  Saving or uploading returns here with that row open; a requirement becomes "Submitted" once it has every
+  required answer and file (routes/sections.js).
+%>
+<%- include('partials/head', { pageTitle: 'Dashboard' }) %>
+<%
+  const fmtDate = d => d ? new Date(String(d).length === 10 ? d + 'T12:00:00Z' : d).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : '—';
+  const cs = user.certification_status;
+  const paid = user.payment_status === 'paid';
+  const required = rows.filter(r => r.state !== 'na');
+  const doneCount = required.filter(r => r.state !== 'open').length;
+  const allDone = doneCount === required.length;
+  const pct = required.length ? Math.round(doneCount / required.length * 100) : 0;
+  const canSubmit = allDone && paid && !['under_review', 'certified'].includes(cs) && !user.closed_at;
+  const STATUS = { applied: 'In progress', under_review: 'Under review', certified: 'Certified', declined: 'Declined' };
+  const nextRow = rows.find(r => r.state === 'open');
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.3l2.4 2.4 5.2-5.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // Questions shown for some answers: same-requirement answers switch on the page; answers from another
+  // requirement (e.g. the Company team answer) are decided here, so those questions are left out when they don't apply.
+  const ctx = requirements.contextFrom(rows.map(x => ({ section_key: x.key, responses: x.responses })));
+  // Show/hide rules. Answers from other requirements (e.g. the Company team answer) are decided here; what's left
+  // is a list of conditions on this requirement's own answers, any one of which shows the item (checked on the page).
+  const HIDE = 'hide';
+  const local = c => !c.section;
+  // Resolve a condition against the server-side answers: true (always), false (never), or the page conditions left.
+  const resolve = c => {
+    if (c.section) return requirements.shown({ showWhen: c }, {}, ctx);
+    if (c.all) {
+      if (c.all.some(x => x.section && !requirements.shown({ showWhen: x }, {}, ctx))) return false;
+      const rest = c.all.filter(local); return rest.length ? rest : true; // page conditions here must all hold
+    }
+    return [c];
+  };
+  const pageCond = w => {
+    if (!w) return null;
+    const parts = (w.any || [w]).map(resolve);
+    if (parts.some(x => x === true)) return null;
+    const left = parts.filter(x => x !== false);
+    return left.length ? left : HIDE; // a list of alternatives; each is a list of conditions that must all hold
+  };
+  const when = q => { const pc = pageCond(q.showWhen); return !pc || pc === HIDE ? '' : `data-when='${JSON.stringify(pc).replace(/'/g, '&#39;')}'`; };
+  const opt = q => q.optional ? ' <span class="ropt">(optional)</span>' : '';
+%>
+<div class="layout">
+  <%- include('partials/sidebar') %>
+  <main class="main">
+
+    <% if (notice) { %><p class="d-msg" role="status"><%= notice %></p><% } %>
+    <% if (problem) { %><p class="d-msg err" role="alert"><%= problem %></p><% } %>
+
+    <% if (user.closed_at) { %>
+      <div class="d-alert">
+        <p><strong>Your membership is closed.</strong> You&rsquo;re no longer listed in the directory. You&rsquo;re welcome back any time: email <a href="mailto:info@aquamark.io">info@aquamark.io</a> and we&rsquo;ll reopen your membership. Your answers and files are still here.</p>
+      </div>
+    <% } else if (pastDue) { %>
+      <div class="d-alert">
+        <p><strong>Your target date has passed.</strong> Your target date was <%= fmtYmd(user.deadline) %>. To keep our directory accurate, please choose one:</p>
+        <div class="d-btns">
+          <% if (!user.extension_granted_at) { %>
+            <form method="POST" action="/portal/past-due/extend" onsubmit="this.querySelector('button').disabled=true;"><button class="dbutton small" type="submit">Extend to <%= extendTo %></button></form>
+          <% } else { %>
+            <a class="dbutton small secondary" href="mailto:info@aquamark.io?subject=<%= encodeURIComponent('Member ' + user.member_number + ' — Past due') %>">Contact us</a>
+          <% } %>
+          <form method="POST" action="/portal/past-due/leave" onsubmit="return confirm('Leave the program? Your membership will close and your directory listing will be removed. You can rejoin any time.');"><button class="dbutton small secondary" type="submit">Leave the Program</button></form>
+        </div>
+        <% if (user.extension_granted_at) { %><p class="dnote" style="margin:10px 0 0;">You&rsquo;ve already used your one extension. If you&rsquo;re close to finishing, let us know.</p><% } %>
+      </div>
+    <% } %>
+
+    <section class="dpanel" aria-label="Status">
+      <div class="dpanel-head">
+        <h1 class="dpanel-name"><%= user.company_name %></h1>
+        <span class="dpanel-sub">Member <%= user.member_number %></span>
+      </div>
+      <dl class="drows">
+        <div><dt>Status</dt><dd><%= user.closed_at ? 'Closed' : (STATUS[cs] || cs) %></dd></div>
+        <div><dt>Target date</dt><dd><span><%= fmtYmd(user.deadline) %><%= pastDue ? ' (passed)' : '' %></span><% if (!pastDue && !user.closed_at && !['under_review', 'certified'].includes(cs)) { %><a class="dnote" href="/portal/requests/extension">Need more time?</a><% } %></dd></div>
+        <% const feeIsNext = !paid && !user.closed_at && !['certified', 'under_review'].includes(cs) && !nextRow; %>
+        <% if (!feeIsNext) { %><div><dt>Member fee</dt><dd><span><%= paid ? 'Paid' : 'Not paid' %></span><% if (!paid) { %><a class="dbutton secondary" href="/portal/payment">Pay</a><% } %></dd></div><% } %>
+        <% if (!user.closed_at) { %>
+        <div class="drow-go"><dt>Next step</dt><dd>
+          <% if (cs === 'certified') { %><span>Nothing right now. You&rsquo;re certified.</span>
+          <% } else if (cs === 'under_review') { %><span>Our team is reviewing your submission.</span>
+          <% } else if (nextRow) { %><span><%= nextRow.name %></span><a class="dbutton gold" href="/portal?open=<%= nextRow.key %>#req-<%= nextRow.key %>">Continue</a>
+          <% } else if (!paid) { %><span>Pay your member fee</span><a class="dbutton gold" href="/portal/payment">Pay Now</a>
+          <% } else { %><span>Submit for final review</span><button class="dbutton gold" type="button" data-fr-open>Submit</button><% } %>
+        </dd></div>
+        <% } %>
+      </dl>
+    </section>
+
+    <h2 class="d-h2">Requirements</h2>
+    <table class="dtable">
+      <tbody>
+      <% rows.filter(r => r.state !== 'na').forEach((r, i) => { const done = r.state === 'done' || r.state === 'cleared'; const isOpen = open === r.key && !justSaved; %>
+        <tr id="req-<%= r.key %>" class="<%= r.state === 'na' ? 'na' : '' %><%= isOpen ? ' open' : '' %><%= r.feedback ? ' needs' : '' %>">
+          <td><button class="req" type="button" data-row="<%= r.key %>" aria-expanded="<%= isOpen %>" aria-controls="panel-<%= r.key %>"><% const paren = r.name.match(/^(.*?)\s*(\(.*\))$/); %><% if (paren) { %><%= paren[1] %> <span class="rparen"><%= paren[2] %></span><% } else { %><%= r.name %><% } %></button><span class="desc"><%= r.def.desc %></span></td>
+          <td class="ck"><span class="dbox<%= done ? ' on' : '' %>" role="img" aria-label="<%= r.status %>" title="<%= r.status %>"><%- done ? CHECK : '' %></span></td>
+        </tr>
+        <tr class="rdetail" id="panel-<%= r.key %>" <%= isOpen ? '' : 'hidden' %>><td colspan="2"><div class="rpanel">
+          <% if (r.feedback) { %><div class="rfeedback"><strong>What we need.</strong> <%= r.feedback %></div><% } %>
+          <% if (r.def.looking && r.state !== 'cleared') { %><p class="rlook"><strong style="color:var(--ink);">What we&rsquo;re looking for.</strong> <%- r.def.looking %></p><% } %>
+          <% if (r.state === 'na') { %>
+            <p class="dnote">Not required: <%= requirements.notRequiredReason(r.key) %>. If that changes, update your answer under Company.</p>
+          <% } else if (r.state === 'cleared') { %>
+            <p class="dnote">Cleared by our team<%= r.cleared_at ? ' on ' + fmtDate(r.cleared_at) : '' %>. Nothing more is needed here.</p>
+            <% if (r.files.length) { %><ul class="rfiles"><% r.files.forEach(u => { %><li><span><%= u.file_name || u.link_url %></span><% if (u.file_path) { %><a class="dnote" href="/portal/uploads/download/<%= u.id %>">Download</a><% } %></li><% }) %></ul><% } %>
+          <% } else { %>
+            <form method="POST" action="/portal/sections/<%= r.key %>/save" id="ans-<%= r.key %>"></form>
+            <% r.def.questions.forEach(q => { const v = r.responses[q.key]; if (pageCond(q.showWhen) === HIDE) return; %>
+              <% if (q.type === 'text') { %>
+                <div <%- when(q) %>><label class="rlbl" for="<%= r.key %>-<%= q.key %>"><%= q.label %><%- opt(q) %></label><input type="text" form="ans-<%= r.key %>" id="<%= r.key %>-<%= q.key %>" name="<%= q.key %>" data-key="<%= q.key %>" value="<%= v || '' %>" placeholder="<%= q.placeholder || '' %>"></div>
+              <% } else if (q.type === 'select') { %>
+                <div <%- when(q) %>><label class="rlbl" for="<%= r.key %>-<%= q.key %>"><%= q.label %><% if (q.labelNote) { %> <span class="ropt"><%= q.labelNote %></span><% } %></label>
+                  <select form="ans-<%= r.key %>" id="<%= r.key %>-<%= q.key %>" name="<%= q.key %>" data-key="<%= q.key %>"><option value="">Select</option>
+                    <% q.options.forEach(o => { const ov = typeof o === 'object' ? o.value : o; const ol = typeof o === 'object' ? o.label : o; %><option value="<%= ov %>" <%= v === ov ? 'selected' : '' %>><%= ol %></option><% }) %>
+                  </select></div>
+              <% } else if (q.type === 'look') { %>
+                <p class="rlook" <%- when(q) %>><strong style="color:var(--ink);">What we&rsquo;re looking for.</strong> <%- q.text %></p>
+              <% } else if (q.type === 'info') { %>
+                <div class="rinfo" <%- when(q) %>><div class="rinfo-h"><%= q.label %></div><p><%= q.text %></p></div>
+              <% } else if (q.type === 'checkbox') { %>
+                <div <%- when(q) %>><input type="hidden" form="ans-<%= r.key %>" name="<%= q.key %>" value=""><label class="rcheck"><input type="checkbox" form="ans-<%= r.key %>" name="<%= q.key %>" value="Yes" <%= v === 'Yes' ? 'checked' : '' %>><span><%- q.label %></span></label></div>
+              <% } else if (q.type === 'file') { const mine = r.files.filter(u => u.field_key === q.key); %>
+                <div <%- when(q) %>>
+                  <form method="POST" action="/portal/sections/<%= r.key %>/upload" enctype="multipart/form-data">
+                    <input type="hidden" name="field_key" value="<%= q.key %>">
+                    <% if (q.labelWhen && requirements.shown({ showWhen: q.labelWhen }, r.responses, ctx)) { %><label class="rlbl" for="<%= r.key %>-<%= q.key %>"><%= q.topic %></label><% } %>
+                    <input type="file" aria-label="<%= q.topic || 'Evidence' %>" id="<%= r.key %>-<%= q.key %>" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,.gif,.mp4,.mov,.doc,.docx,.xlsx" data-autoupload>
+                    <noscript><button class="dbutton small secondary" type="submit">Upload</button></noscript>
+                  </form>
+                  <% if (mine.length) { %><ul class="rfiles"><% mine.forEach(u => { %>
+                    <li><span><%= u.file_name || u.link_url %></span><span>
+                      <% if (u.file_path) { %><a class="dnote" href="/portal/uploads/download/<%= u.id %>">Download</a> &middot; <% } %>
+                      <form method="POST" action="/portal/sections/<%= r.key %>/upload/<%= u.id %>/delete" onsubmit="return confirm('Remove this file?');"><button class="linkbtn" type="submit">Remove</button></form></span></li>
+                  <% }) %></ul><% } %>
+                </div>
+              <% } else if (q.type === 'textarea') { %>
+                <div class="rnote" <%- when(q) %>><label class="rlbl" for="<%= r.key %>-<%= q.key %>"><%= q.label %><%- opt(q) %></label><textarea form="ans-<%= r.key %>" id="<%= r.key %>-<%= q.key %>" name="<%= q.key %>" placeholder="<%= q.placeholder || '' %>"><%= v || '' %></textarea></div>
+              <% } %>
+            <% }) %>
+            <p class="rsave"><button class="dbutton" type="submit" form="ans-<%= r.key %>">Save</button></p>
+          <% } %>
+        </div></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+
+
+  </main>
+</div>
+
+<% if (canSubmit) { %>
+<div id="fr-modal" role="dialog" aria-modal="true" aria-labelledby="fr-title" style="display:none; position:fixed; inset:0; background:rgba(20,26,38,0.45); z-index:1000; align-items:center; justify-content:center; padding:20px;">
+  <form method="POST" action="/portal/final-review" style="background:#fff; border-radius:6px; max-width:440px; width:100%; padding:28px;">
+    <div id="fr-title" style="font-size:18px; font-weight:650; color:var(--ink); margin-bottom:10px;"><%= reviewedBefore ? 'Resubmit for Final Review' : 'Submit for Final Review' %></div>
+    <p style="margin:0 0 24px;">Have you uploaded everything you&rsquo;d like reviewed? Allow 5 business days for our review.</p>
+    <div style="display:flex; justify-content:flex-end; gap:10px;"><button type="button" class="dbutton secondary" id="fr-cancel">Cancel</button><button type="submit" class="dbutton" id="fr-submit">Submit</button></div>
+  </form>
+</div>
+<% } %>
+<script>
+  (function () {
+    // Requirement rows: one open at a time.
+    document.querySelectorAll('[data-row]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var key = btn.getAttribute('data-row'), panel = document.getElementById('panel-' + key), opening = panel.hidden;
+        document.querySelectorAll('tr.rdetail').forEach(function (p) { p.hidden = true; });
+        document.querySelectorAll('[data-row]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+        document.querySelectorAll('tr.open').forEach(function (t) { t.classList.remove('open'); });
+        panel.hidden = !opening; btn.setAttribute('aria-expanded', String(opening));
+        if (opening) { document.getElementById('req-' + key).classList.add('open'); var rp = panel.querySelector('.rpanel'); if (rp) refresh(rp); }
+        // Panels above may have closed, so the page shifts: bring the tapped requirement's top back into view.
+        var row = document.getElementById('req-' + key), top = row.getBoundingClientRect().top;
+        if (top < 70 || top > window.innerHeight * 0.6) row.scrollIntoView({ block: 'start' });
+      });
+    });
+    // The whole requirement row opens and closes it, not just the title.
+    document.querySelectorAll('tr[id^="req-"]').forEach(function (row) {
+      row.addEventListener('click', function (e) {
+        if (e.target.closest('[data-row], a, input, select, textarea, label')) return;
+        var btn = row.querySelector('[data-row]'); if (btn) btn.click();
+      });
+    });
+        var draftBody = function (form) { var d = new URLSearchParams(new FormData(form)); d.set('_draft', '1'); return d; };
+    // Choosing a file uploads it at once. Save the requirement's answers first, so nothing typed is lost on the reload.
+    document.querySelectorAll('input[type=file][data-autoupload]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        if (!input.files.length) return;
+        var uploadForm = input.form, panel = input.closest('.rpanel'), answers = panel && panel.querySelector('form[id^="ans-"]');
+        input.disabled = false;
+        var n = input.files.length, msg = document.createElement('span');
+        msg.className = 'dnote uploading'; msg.setAttribute('role', 'status');
+        msg.textContent = n > 1 ? 'Uploading ' + n + ' files\u2026' : 'Uploading\u2026';
+        input.insertAdjacentElement('afterend', msg);
+        var send = function () { uploadForm.submit(); };
+        if (!answers) return send();
+        fetch(answers.action, { method: 'POST', body: draftBody(answers), credentials: 'same-origin', redirect: 'manual' })
+          .then(send, send);
+      });
+    });
+        // Removing a file (or any other action inside a requirement) also reloads: save the answers first there too.
+    document.querySelectorAll('.rpanel form:not([id^="ans-"])').forEach(function (f) {
+      f.addEventListener('submit', function (e) {
+        if (e.defaultPrevented) return; // e.g. they cancelled "Remove this file?"
+        var answers = f.closest('.rpanel').querySelector('form[id^="ans-"]');
+        if (!answers) return;
+        e.preventDefault();
+        var send = function () { f.submit(); };
+        fetch(answers.action, { method: 'POST', body: draftBody(answers), credentials: 'same-origin', redirect: 'manual' }).then(send, send);
+      });
+    });
+        // Questions shown only for some answers.
+    function refresh(panel) {
+      // An answer only counts while its own question is showing.
+      // (Only a hidden question inside this panel counts; the closed panel itself doesn't.)
+      var value = function (key) { var sel = panel.querySelector('[data-key="' + key + '"]'); if (!sel) return ''; var h = sel.closest('[hidden]'); return h && panel.contains(h) ? '' : sel.value; };
+      var test = function (c) {
+        var v = value(c.key);
+        if (c.filled) return v.trim() !== '';
+        if (c.notValue !== undefined) return v !== c.notValue;
+        if (c.value !== undefined) return v === c.value;
+        if (c.in) return c.in.indexOf(v) !== -1;
+        return true;
+      };
+      for (var pass = 0; pass < 3; pass++) panel.querySelectorAll('[data-when]').forEach(function (el) {
+        el.hidden = !JSON.parse(el.getAttribute('data-when')).some(function (alt) { return alt.every(test); });
+      });
+    }
+    document.querySelectorAll('.rpanel').forEach(function (p) { refresh(p); p.addEventListener('change', function () { refresh(p); }); p.addEventListener('input', function () { refresh(p); }); });
+    // Final review dialog.
+    var modal = document.getElementById('fr-modal');
+    if (modal) {
+      var show = function (on) { modal.style.display = on ? 'flex' : 'none'; };
+      document.querySelectorAll('[data-fr-open]').forEach(function (b) { b.addEventListener('click', function () { show(true); }); });
+      document.getElementById('fr-cancel').addEventListener('click', function () { show(false); });
+      modal.addEventListener('click', function (e) { if (e.target === modal) show(false); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') show(false); });
+      modal.querySelector('form').addEventListener('submit', function () { var b = document.getElementById('fr-submit'); b.disabled = true; b.textContent = 'Submitting...'; });
+    }
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<%- include('head', { pageTitle: 'Sign in', hideLogout: true }) %>
+<div class="wrap" style="max-width:400px; padding-top:80px;">
+  <form method="POST" action="/admin/login" style="background:#fff; border:1px solid var(--rule); padding:28px;">
+    <h1 style="font-size:22px; margin-bottom:6px;">Admin sign in</h1>
+    <p class="sub" style="margin-bottom:18px;">We&rsquo;ll email you a 6-digit code.</p>
+    <% if (error) { %><div class="msg err"><%= error %></div><% } %>
+    <label class="label" for="email">Email</label>
+    <input type="text" id="email" name="email" inputmode="email" autocomplete="email" value="<%= email %>" autofocus required style="margin-top:6px;">
+    <button type="submit" class="btn primary" style="margin-top:16px; width:100%;">Email me a code</button>
+  </form>
+</div>
+</body></html>
