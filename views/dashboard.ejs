@@ -49,11 +49,10 @@
 
     <% if (notice) { %><p class="d-msg" role="status"><%= notice %></p><% } %>
     <style>
-      .rlink { margin-top: 14px; }
+      .rpanel form.rlink { margin-top: 28px; }
       .rlink-row { display: flex; gap: 8px; align-items: center; }
       .rlink-row input { flex: 1; }
       .rlink-row button { white-space: nowrap; }
-      .rlink .dnote { display: block; margin-top: 6px; }
       .dpanel-head.dpanel-brand { flex-direction: row; align-items: center; gap: 22px; }
       .dpanel-badge { width: 72px; height: 72px; flex-shrink: 0; }
       .dpanel-divider { width: 1px; align-self: stretch; background: rgba(14, 27, 46, .1); }
@@ -152,7 +151,6 @@
                       <input type="hidden" name="field_key" value="<%= q.key %>">
                       <label class="rlbl" for="<%= r.key %>-<%= q.key %>-link">Or share a link to a screen recording</label>
                       <span class="rlink-row"><input type="text" inputmode="url" id="<%= r.key %>-<%= q.key %>-link" name="link_url" maxlength="2000" placeholder="https://" required><button class="dbutton small secondary" type="submit">Add link</button></span>
-                      <span class="dnote">Videos up to 50 MB can be uploaded above. For a longer recording, share a Loom, Google Drive or Dropbox link that anyone with the link can view.</span>
                     </form>
                   <% } %>
                   <% if (mine.length) { %><ul class="rfiles"><% mine.forEach(u => { %>
