@@ -49,11 +49,18 @@ function requireAuth(req, res, next) {
   const userId = s.id;
 
   // Sidebar: is the member's renewal open (lib/renewals.js)? Fetched alongside the unread count.
+  // The same lookup confirms the member still exists: a session left over from a deleted member is signed out.
+  let gone = false;
   const renewalReady = supabase.from(`${P}_users`).select('renewal_cycle_date, renewal_processed_for, closed_at').eq('id', userId).maybeSingle()
-    .then(({ data }) => {
+    .then(({ data, error }) => {
+      if (!error && !data) gone = true;
       res.locals.renewalOpen = !!(data && data.renewal_cycle_date && data.renewal_processed_for !== data.renewal_cycle_date && !data.closed_at);
     }, () => { res.locals.renewalOpen = false; });
-  const done = () => renewalReady.then(() => next());
+  const done = () => renewalReady.then(() => {
+    if (!gone) return next();
+    clearSession(res);
+    res.redirect('/login');
+  });
 
   // Unread message count for the sidebar badge.
   supabase.from('conversations').select('id')
