@@ -48,6 +48,13 @@
   <main class="main">
 
     <% if (notice) { %><p class="d-msg" role="status"><%= notice %></p><% } %>
+    <style>
+      .rlink { margin-top: 14px; }
+      .rlink-row { display: flex; gap: 8px; align-items: center; }
+      .rlink-row input { flex: 1; }
+      .rlink-row button { white-space: nowrap; }
+      .rlink .dnote { display: block; margin-top: 6px; }
+    </style>
     <% if (problem) { %><p class="d-msg err" role="alert"><%= problem %></p><% } %>
 
     <% if (user.closed_at) { %>
@@ -106,7 +113,7 @@
             <p class="dnote">Not required: <%= requirements.notRequiredReason(r.key) %>. If that changes, update your answer under Company.</p>
           <% } else if (r.state === 'cleared') { %>
             <p class="dnote">Cleared by our team<%= r.cleared_at ? ' on ' + fmtDate(r.cleared_at) : '' %>. Nothing more is needed here.</p>
-            <% if (r.files.length) { %><ul class="rfiles"><% r.files.forEach(u => { %><li><span><%= u.file_name || u.link_url %></span><% if (u.file_path) { %><a class="dnote" href="/portal/uploads/download/<%= u.id %>">Download</a><% } %></li><% }) %></ul><% } %>
+            <% if (r.files.length) { %><ul class="rfiles"><% r.files.forEach(u => { %><li><span><%= u.link_url && !u.file_path ? u.link_url : u.file_name %></span><% if (u.file_path) { %><a class="dnote" href="/portal/uploads/download/<%= u.id %>">Download</a><% } %></li><% }) %></ul><% } %>
           <% } else { %>
             <form method="POST" action="/portal/sections/<%= r.key %>/save" id="ans-<%= r.key %>"></form>
             <% r.def.questions.forEach(q => { const v = r.responses[q.key]; if (pageCond(q.showWhen) === HIDE) return; %>
@@ -128,13 +135,21 @@
                   <form method="POST" action="/portal/sections/<%= r.key %>/upload" enctype="multipart/form-data">
                     <input type="hidden" name="field_key" value="<%= q.key %>">
                     <% if (q.labelWhen && requirements.shown({ showWhen: q.labelWhen }, r.responses, ctx)) { %><label class="rlbl" for="<%= r.key %>-<%= q.key %>"><%= q.topic %></label><% } %>
-                    <input type="file" aria-label="<%= q.topic || 'Evidence' %>" id="<%= r.key %>-<%= q.key %>" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,.gif,.mp4,.mov,.doc,.docx,.xlsx" data-autoupload>
+                    <input type="file" aria-label="<%= q.topic || 'Evidence' %>" id="<%= r.key %>-<%= q.key %>" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,.gif,.mp4,.mov,<%= q.video ? '.webm,.m4v,' : '' %>.doc,.docx,.xlsx" data-autoupload<%= q.video ? ' data-video' : '' %>>
                     <noscript><button class="dbutton small secondary" type="submit">Upload</button></noscript>
                   </form>
+                  <% if (q.video) { %>
+                    <form class="rlink" method="POST" action="/portal/sections/<%= r.key %>/upload">
+                      <input type="hidden" name="field_key" value="<%= q.key %>">
+                      <label class="rlbl" for="<%= r.key %>-<%= q.key %>-link">Or share a link to a screen recording</label>
+                      <span class="rlink-row"><input type="text" inputmode="url" id="<%= r.key %>-<%= q.key %>-link" name="link_url" maxlength="2000" placeholder="https://" required><button class="dbutton small secondary" type="submit">Add link</button></span>
+                      <span class="dnote">Videos up to 50 MB can be uploaded above. For a longer recording, share a Loom, Google Drive or Dropbox link that anyone with the link can view.</span>
+                    </form>
+                  <% } %>
                   <% if (mine.length) { %><ul class="rfiles"><% mine.forEach(u => { %>
-                    <li><span><%= u.file_name || u.link_url %></span><span>
+                    <li><span><%= u.link_url && !u.file_path ? u.link_url : u.file_name %></span><span>
                       <% if (u.file_path) { %><a class="dnote" href="/portal/uploads/download/<%= u.id %>">Download</a> &middot; <% } %>
-                      <form method="POST" action="/portal/sections/<%= r.key %>/upload/<%= u.id %>/delete" onsubmit="return confirm('Remove this file?');"><button class="linkbtn" type="submit">Remove</button></form></span></li>
+                      <form method="POST" action="/portal/sections/<%= r.key %>/upload/<%= u.id %>/delete" onsubmit="return confirm('Remove this <%= u.file_path ? 'file' : 'link' %>?');"><button class="linkbtn" type="submit">Remove</button></form></span></li>
                   <% }) %></ul><% } %>
                 </div>
               <% } else if (q.type === 'textarea') { %>
@@ -189,6 +204,18 @@
     document.querySelectorAll('input[type=file][data-autoupload]').forEach(function (input) {
       input.addEventListener('change', function () {
         if (!input.files.length) return;
+        var big = Array.prototype.some.call(input.files, function (f) { return f.size > 50 * 1024 * 1024; });
+        if (big) {
+          var old = input.parentNode.querySelector('.toolarge'); if (old) old.remove();
+          var warn = document.createElement('span');
+          warn.className = 'dnote toolarge'; warn.setAttribute('role', 'alert'); warn.style.cssText = 'display:block; color:#B42318; margin-top:6px;';
+          warn.textContent = input.hasAttribute('data-video')
+            ? 'That file is over 50 MB. Share a link to the recording below instead.'
+            : 'That file is over 50 MB. Please upload a smaller file.';
+          input.insertAdjacentElement('afterend', warn);
+          input.value = '';
+          return;
+        }
         var uploadForm = input.form, panel = input.closest('.rpanel'), answers = panel && panel.querySelector('form[id^="ans-"]');
         input.disabled = false;
         var n = input.files.length, msg = document.createElement('span');

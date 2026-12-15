@@ -133,14 +133,22 @@ router.post('/:sectionKey/save', async (req, res) => {
   }
 });
 
-router.post('/:sectionKey/upload', upload.array('file', 20), async (req, res) => {
+// A file over 50 MB comes back with a clear message, not a generic error.
+const uploadFiles = (req, res, next) => upload.array('file', 20)(req, res, err => {
+  if (err && err.code === 'LIMIT_FILE_SIZE') return res.redirect(back(req.params.sectionKey, 'toolarge'));
+  next(err);
+});
+
+router.post('/:sectionKey/upload', uploadFiles, async (req, res) => {
   const { sectionKey } = req.params;
   if (!SECTION_DEFINITIONS[sectionKey]) return res.status(404).render('error', { message: 'Section not found.' });
-  const { field_key, link_url } = req.body;
+  const { field_key } = req.body;
   const files = req.files || [];
+  const link_url = typeof req.body.link_url === 'string' ? req.body.link_url.trim() : '';
 
   try {
     if (link_url && !files.length) {
+      if (link_url.length > 2000 || !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(link_url)) return res.redirect(back(sectionKey, 'badlink'));
       const { error } = await supabase
         .from(UPLOADS)
         .insert({

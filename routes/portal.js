@@ -63,7 +63,9 @@ router.get('/', async (req, res) => {
       fmtYmd: membership.fmtYmd,
       notice: typeof req.query.notice === 'string' ? req.query.notice
         : null,
-      problem: req.query.error ? 'Something went wrong. Please try again.' : req.query.nofile ? 'Choose a file to upload.' : null,
+      problem: req.query.error ? 'Something went wrong. Please try again.' : req.query.nofile ? 'Choose a file to upload.'
+        : req.query.toolarge ? 'That file is over 50 MB. For a longer screen recording, share a link instead.'
+        : req.query.badlink ? 'Please enter the full link, starting with https://' : null,
       rows,
       open: typeof req.query.open === 'string' && requirements.byKey[req.query.open] ? req.query.open : null,
       justSaved: !!req.query.saved, // Save always closes the requirement
