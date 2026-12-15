@@ -6,6 +6,9 @@ const PROGRAM = require('../lib/program');
 const { logAdmin } = require('../lib/audit');
 const supabase = require('../lib/supabase');
 const { requireAuth } = require('../middleware/auth');
+const fs = require('fs');
+const path = require('path');
+const badge = require('../lib/badge');
 
 router.use(requireAuth);
 
@@ -51,10 +54,16 @@ router.get('/', async (req, res) => {
     const { count: finalizedRounds } = await supabase.from('sv_reviews')
       .select('id', { count: 'exact', head: true }).eq('user_id', req.user.id).eq('status', 'finalized');
 
+    // This year's badge (public/badge-<year>.png), shown in the dashboard header.
+    const badgeYear = badge.certificationYear();
+    const badgeSrc = fs.existsSync(path.join(__dirname, '../public', `badge-${badgeYear}.png`)) ? `/badge-${badgeYear}.png` : null;
+
     res.render('dashboard', {
       user,
       sections,
       logoUrl,
+      badgeYear,
+      badgeSrc,
       totalSections,
       completeSections,
       reviewedBefore: (finalizedRounds || 0) > 0,

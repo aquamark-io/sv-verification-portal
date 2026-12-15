@@ -54,6 +54,12 @@
       .rlink-row input { flex: 1; }
       .rlink-row button { white-space: nowrap; }
       .rlink .dnote { display: block; margin-top: 6px; }
+      .dpanel-head.dpanel-brand { flex-direction: row; align-items: center; gap: 22px; }
+      .dpanel-badge { width: 72px; height: 72px; flex-shrink: 0; }
+      .dpanel-divider { width: 1px; align-self: stretch; background: rgba(14, 27, 46, .1); }
+      .dpanel-id { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+      .dpanel-logo { display: block; max-height: 48px; max-width: 260px; width: auto; height: auto; object-fit: contain; object-position: left center; }
+      @media (max-width: 640px) { .dpanel-badge { width: 56px; height: 56px; } .dpanel-head.dpanel-brand { gap: 16px; } .dpanel-logo { max-height: 40px; max-width: 200px; } }
     </style>
     <% if (problem) { %><p class="d-msg err" role="alert"><%= problem %></p><% } %>
 
@@ -77,9 +83,12 @@
     <% } %>
 
     <section class="dpanel" aria-label="Status">
-      <div class="dpanel-head">
-        <h1 class="dpanel-name"><%= user.company_name %></h1>
-        <span class="dpanel-sub">Member <%= user.member_number %></span>
+      <div class="dpanel-head dpanel-brand">
+        <% if (badgeSrc) { %><img class="dpanel-badge" src="<%= badgeSrc %>" alt="<%= badgeYear %> certification badge"><span class="dpanel-divider" aria-hidden="true"></span><% } %>
+        <div class="dpanel-id">
+          <h1 class="dpanel-name"><% if (logoUrl) { %><img class="dpanel-logo" src="<%= logoUrl %>" alt="<%= user.company_name %>" data-fallback><% } else { %><%= user.company_name %><% } %></h1>
+          <span class="dpanel-sub">Member <%= user.member_number %><%= cs === 'certified' && !user.closed_at ? ` \u00b7 Certified ${badgeYear}` : '' %></span>
+        </div>
       </div>
       <dl class="drows">
         <div><dt>Status</dt><dd><%= user.closed_at ? 'Closed' : (STATUS[cs] || cs) %></dd></div>
@@ -200,6 +209,10 @@
       });
     });
         var draftBody = function (form) { var d = new URLSearchParams(new FormData(form)); d.set('_draft', '1'); return d; };
+    document.querySelectorAll('img[data-fallback]').forEach(function (img) {
+      var swap = function () { img.replaceWith(document.createTextNode(img.alt)); };
+      if (img.complete && !img.naturalWidth) swap(); else img.addEventListener('error', swap);
+    });
     // Choosing a file uploads it at once. Save the requirement's answers first, so nothing typed is lost on the reload.
     document.querySelectorAll('input[type=file][data-autoupload]').forEach(function (input) {
       input.addEventListener('change', function () {
