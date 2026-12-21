@@ -106,6 +106,17 @@
           <button class="btn"><%= user.checkins_paused ? 'Resume check-ins' : 'Pause check-ins' %></button>
         </form>
       <% } %>
+      <form class="act" method="POST" action="/admin/members/<%= user.id %>/delete-evidence" onsubmit="return confirm('Permanently delete <%= evidenceCount %> uploaded item<%= evidenceCount === 1 ? '' : 's' %> from <%= user.company_name.replace(/'/g, '') %>? This can\'t be undone.')">
+        <h3>Delete evidence</h3>
+        <% if (!evidenceCount) { %>
+          <p>No uploaded evidence on file.</p>
+        <% } else { %>
+          <p>Permanently deletes the <strong><%= evidenceCount %></strong> file<%= evidenceCount === 1 ? '' : 's' %> and link<%= evidenceCount === 1 ? '' : 's' %> this member uploaded as evidence. Keeps their written answers, review reports, badge, media kit and certification status. Can&rsquo;t be undone.</p>
+          <% if (user.certification_status === 'under_review') { %><p><strong>They&rsquo;re under review.</strong> Finish and send the review first: you&rsquo;ll need these files.</p><% } %>
+          <label>Type DELETE to confirm <input name="confirm" autocomplete="off" style="width:90px; padding:4px 6px; border:1px solid var(--rule);"></label>
+          <button class="btn">Delete evidence</button>
+        <% } %>
+      </form>
     </div>
   </div>
 </div>

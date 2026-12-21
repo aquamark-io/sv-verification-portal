@@ -9,6 +9,7 @@
  *   .../close    (POST)  close the membership and remove the directory listing
  *   .../reopen   (POST)  reopen a closed membership (the directory listing isn't added back automatically)
  *   .../checkins (POST)  pause or resume check-in emails for this member
+ *   .../delete-evidence (POST)  permanently delete the member's uploaded evidence (type DELETE to confirm)
  *   /admin/members/:userId/sections/:key        the member's answers and files for one section
  *   .../clear    (POST)  mark the section cleared; optionally email the member
  *   .../unclear  (POST)  undo
@@ -152,6 +153,7 @@ router.get('/:userId', async (req, res, next) => {
       today, daysToTarget: user.deadline ? daysFrom(today, user.deadline) : null,
       extendTo: fmtYmd(membership.extensionTarget(user)),
       emailsOn: await settings.get('customer_emails'), msg: req.query.msg || null, PROGRAM_NAME: P_NAME,
+      evidenceCount: (await evidenceFor(user.id)).length,
     });
   } catch (err) { next(err); }
 });
@@ -193,6 +195,37 @@ router.post('/:userId/close', async (req, res, next) => {
     }
     await memberAudit(req, 'membership_closed', user, { directory: dir });
     res.redirect(memberBack(user.id, `Membership closed. ${DIR[dir]}${note}`));
+  } catch (err) { next(err); }
+});
+
+// Deletes the evidence a member uploaded (files and links): for deletion requests under the Program Terms, or
+// an agreement like a vendor's order form. Keeps what we sent them (review reports, badges, media kits),
+// their written answers, reviews and certification status. Typed confirmation; can't be undone.
+const isEvidence = u => u.section_key !== 'final_review' && !rounds.isOurFile(u);
+async function evidenceFor(userId) {
+  const { data, error } = await supabase.from(UPLOADS).select('id, section_key, field_key, file_name, file_path, link_url').eq('user_id', userId);
+  if (error) throw new Error(`Loading uploads: ${error.message}`);
+  return (data || []).filter(isEvidence);
+}
+
+router.post('/:userId/delete-evidence', async (req, res, next) => {
+  try {
+    const { user } = await loadMember(req.params.userId);
+    if (!user) return res.status(404).send('Member not found.');
+    if (String(req.body.confirm || '').trim().toUpperCase() !== 'DELETE') return res.redirect(memberBack(user.id, 'Nothing deleted: type DELETE to confirm.'));
+    const evidence = await evidenceFor(user.id);
+    if (!evidence.length) return res.redirect(memberBack(user.id, 'This member has no uploaded evidence.'));
+    const paths = evidence.map(u => u.file_path).filter(Boolean);
+    for (let i = 0; i < paths.length; i += 100) {
+      const { error } = await supabase.storage.from(rounds.UPLOAD_BUCKET).remove(paths.slice(i, i + 100));
+      if (error) throw new Error(`Deleting files: ${error.message}`);
+    }
+    const { error } = await supabase.from(UPLOADS).delete().in('id', evidence.map(u => u.id));
+    if (error) throw new Error(`Files deleted, but their records weren't: ${error.message}`);
+    const links = evidence.length - paths.length;
+    await memberAudit(req, 'evidence_deleted', user, { files: paths.length, links });
+    const what = [paths.length && `${paths.length} file${paths.length === 1 ? '' : 's'}`, links && `${links} link${links === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+    res.redirect(memberBack(user.id, `Deleted ${what} on ${fmtYmd(todayPacific())}. Their answers, reports and certification status are kept.`));
   } catch (err) { next(err); }
 });
 
