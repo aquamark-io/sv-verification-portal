@@ -15,8 +15,8 @@ storage bucket `sv-verification-uploads`. The full schema is in `docs/schema.sql
 Shared with the other portals: `portal_admins`, `portal_settings`, `portal_admin_audit`, `portal_job_runs`,
 `portal_member_login_codes`, `member_checkins` (rows have `program = 'vendor'`).
 
-**Charter members:** anyone who joins before 2027-04-01 (Pacific time) gets `charter = true`. Their 90 days start
-on 2027-04-01, so their target date is 2027-06-30. Everyone else gets 90 days from enrollment. The `deadline`
+**Charter members:** anyone who joins through 2027-04-30 (Pacific time) gets `charter = true`. The program opens
+2027-01-01: anyone who enrolled before then has 90 days from 2027-01-01 (target 2027-04-01). Everyone else gets 90 days from enrollment. The `deadline`
 column is computed by the database, so don't write to it.
 
 ## Site forms
