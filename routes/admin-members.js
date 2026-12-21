@@ -226,8 +226,12 @@ router.post('/:userId/delete-evidence', async (req, res, next) => {
     // The list of what was deleted stays in the audit log, as proof of deletion if the member asks.
     const items = evidence.map(u => ({ name: u.file_name || u.link_url, section: u.section_key, uploaded_at: u.uploaded_at }));
     await memberAudit(req, 'evidence_deleted', user, { files: paths.length, links, items });
+    // Signed Certificate of Deletion, added to the member's All Uploads as their written proof.
+    let cert;
+    try { cert = await require('../lib/deletion-certificate').issue(user, items, new Date().toISOString()); }
+    catch (e) { console.error('Deletion certificate failed:', e); cert = null; }
     const what = [paths.length && `${paths.length} file${paths.length === 1 ? '' : 's'}`, links && `${links} link${links === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
-    res.redirect(memberBack(user.id, `Deleted ${what} on ${fmtYmd(todayPacific())}. Their answers, reports and certification status are kept.`));
+    res.redirect(memberBack(user.id, `Deleted ${what} on ${fmtYmd(todayPacific())}. Their answers, reports and certification status are kept. ${cert ? 'The signed Certificate of Deletion is in their All Uploads.' : 'The Certificate of Deletion couldn\'t be made: check the logs.'}`));
   } catch (err) { next(err); }
 });
 
