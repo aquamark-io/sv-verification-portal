@@ -113,6 +113,8 @@
         <% } else { %>
           <p>Permanently deletes the <strong><%= evidenceCount %></strong> file<%= evidenceCount === 1 ? '' : 's' %> and link<%= evidenceCount === 1 ? '' : 's' %> this member uploaded as evidence. Keeps their written answers, review reports, badge, media kit and certification status, and adds a signed Certificate of Deletion to their All Uploads. Can&rsquo;t be undone.</p>
           <% if (user.certification_status === 'under_review') { %><p><strong>They&rsquo;re under review.</strong> Finish and send the review first: you&rsquo;ll need these files.</p><% } %>
+          <p><a href="/admin/members/<%= user.id %>/deletion-certificate-preview.pdf" target="_blank" rel="noopener">Preview the certificate</a></p>
+          <label><input type="checkbox" name="email" checked> Email the member the certificate (CC christina@aquamark.io)</label>
           <label>Type DELETE to confirm <input name="confirm" autocomplete="off" style="width:90px; padding:4px 6px; border:1px solid var(--rule);"></label>
           <button class="btn">Delete evidence</button>
         <% } %>

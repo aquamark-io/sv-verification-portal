@@ -208,6 +208,17 @@ async function evidenceFor(userId) {
   return (data || []).filter(isEvidence);
 }
 
+// Preview of the Certificate of Deletion (marked Preview): today's date, the member's current evidence.
+router.get('/:userId/deletion-certificate-preview.pdf', async (req, res, next) => {
+  try {
+    const { user } = await loadMember(req.params.userId);
+    if (!user) return res.status(404).send('Member not found.');
+    const items = (await evidenceFor(user.id)).map(u => ({ name: u.file_name || u.link_url, section: u.section_key, uploaded_at: u.uploaded_at }));
+    const pdf = await require('../lib/deletion-certificate').preview(user, items);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="Certificate of Deletion (preview).pdf"' }).send(pdf);
+  } catch (err) { next(err); }
+});
+
 router.post('/:userId/delete-evidence', async (req, res, next) => {
   try {
     const { user } = await loadMember(req.params.userId);
@@ -227,11 +238,22 @@ router.post('/:userId/delete-evidence', async (req, res, next) => {
     const items = evidence.map(u => ({ name: u.file_name || u.link_url, section: u.section_key, uploaded_at: u.uploaded_at }));
     await memberAudit(req, 'evidence_deleted', user, { files: paths.length, links, items });
     // Signed Certificate of Deletion, added to the member's All Uploads as their written proof.
-    let cert;
-    try { cert = await require('../lib/deletion-certificate').issue(user, items, new Date().toISOString()); }
-    catch (e) { console.error('Deletion certificate failed:', e); cert = null; }
+    // Then (box ticked) emailed to the member with it attached, copying the Program Director.
+    const certs = require('../lib/deletion-certificate');
+    const deletedAt = new Date().toISOString();
+    let cert = null, note;
+    try { cert = await certs.issue(user, items, deletedAt); note = 'The signed Certificate of Deletion is in their All Uploads.'; }
+    catch (e) { console.error('Deletion certificate failed:', e); note = 'The Certificate of Deletion couldn\'t be made, so nothing was emailed: check the logs.'; }
+    if (cert && req.body.email === 'on') {
+      const settings = require('../lib/settings');
+      if (!(await settings.get('customer_emails'))) note += ' Not emailed: customer emails are off in Settings.';
+      else {
+        try { await certs.email(user, cert, evidence.length, deletedAt); note += ` Emailed to ${user.email} (CC christina@aquamark.io).`; }
+        catch (e) { console.error('Deletion certificate email failed:', e); note += ` The email failed: ${e.message}`; }
+      }
+    }
     const what = [paths.length && `${paths.length} file${paths.length === 1 ? '' : 's'}`, links && `${links} link${links === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
-    res.redirect(memberBack(user.id, `Deleted ${what} on ${fmtYmd(todayPacific())}. Their answers, reports and certification status are kept. ${cert ? 'The signed Certificate of Deletion is in their All Uploads.' : 'The Certificate of Deletion couldn\'t be made: check the logs.'}`));
+    res.redirect(memberBack(user.id, `Deleted ${what} on ${fmtYmd(todayPacific())}. Their answers, reports and certification status are kept. ${note}`));
   } catch (err) { next(err); }
 });
 
