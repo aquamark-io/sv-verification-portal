@@ -203,7 +203,7 @@ router.post('/:userId/close', async (req, res, next) => {
 // their written answers, reviews and certification status. Typed confirmation; can't be undone.
 const isEvidence = u => u.section_key !== 'final_review' && !rounds.isOurFile(u);
 async function evidenceFor(userId) {
-  const { data, error } = await supabase.from(UPLOADS).select('id, section_key, field_key, file_name, file_path, link_url').eq('user_id', userId);
+  const { data, error } = await supabase.from(UPLOADS).select('id, section_key, field_key, file_name, file_path, link_url, uploaded_at').eq('user_id', userId);
   if (error) throw new Error(`Loading uploads: ${error.message}`);
   return (data || []).filter(isEvidence);
 }
@@ -223,7 +223,9 @@ router.post('/:userId/delete-evidence', async (req, res, next) => {
     const { error } = await supabase.from(UPLOADS).delete().in('id', evidence.map(u => u.id));
     if (error) throw new Error(`Files deleted, but their records weren't: ${error.message}`);
     const links = evidence.length - paths.length;
-    await memberAudit(req, 'evidence_deleted', user, { files: paths.length, links });
+    // The list of what was deleted stays in the audit log, as proof of deletion if the member asks.
+    const items = evidence.map(u => ({ name: u.file_name || u.link_url, section: u.section_key, uploaded_at: u.uploaded_at }));
+    await memberAudit(req, 'evidence_deleted', user, { files: paths.length, links, items });
     const what = [paths.length && `${paths.length} file${paths.length === 1 ? '' : 's'}`, links && `${links} link${links === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
     res.redirect(memberBack(user.id, `Deleted ${what} on ${fmtYmd(todayPacific())}. Their answers, reports and certification status are kept.`));
   } catch (err) { next(err); }
