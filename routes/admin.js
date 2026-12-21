@@ -61,6 +61,15 @@ async function loadReview(id) {
   const { data: review, error } = await supabase.from('sv_reviews').select('*').eq('id', id).single();
   if (error || !review) return {};
   const { data: user } = await supabase.from('sv_users').select('*').eq('id', review.user_id).single();
+  // Until it's sent, the report's company details follow the member's Company answers, so a correction
+  // (legal name, DBA, state) shows up in the next preview or final PDF. Sent reports stay as sent.
+  if (!review.sent_at && review.findings) {
+    const { data: reg } = await supabase.from('sv_verification_sections').select('responses')
+      .eq('user_id', review.user_id).eq('section_key', 'registration').maybeSingle();
+    const gs = (reg && reg.responses) || {};
+    review.findings.member = { ...(review.findings.member || {}),
+      legal_name: gs.legal_name || (user && user.company_name) || '', dba: gs.dba || '', state: gs.state || '' };
+  }
   return { review, user };
 }
 
