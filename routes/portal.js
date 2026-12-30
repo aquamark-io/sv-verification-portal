@@ -125,7 +125,7 @@ router.post('/past-due/leave', async (req, res) => {
     if (!membership.pastDue(user)) return res.redirect('/portal');
     const result = await membership.closeMembership(user);
     if (!result.closed) return res.redirect('/portal');
-    await logAdmin(req, 'member_left', { ...target(user), detail: { directory: result.directory } }, asMember(user)).catch(e => console.error(e.message));
+    await logAdmin(req, 'member_left', { ...target(user), detail: { directory: result.directory, ...(result.error ? { directory_error: result.error } : {}) } }, asMember(user)).catch(e => console.error(e.message));
     const DIR = { removed: 'Directory listing removed.', not_found: 'No directory listing matched; nothing to remove.',
       ambiguous: 'More than one directory listing matched, so nothing was removed. Remove it by hand.',
       certified: 'The listing shows Certified, so it was left in place. Check it by hand.', error: `The directory couldn't be updated (${result.error}). Remove the listing by hand.` };
